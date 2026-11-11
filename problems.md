@@ -72,6 +72,17 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   circuitkit before transformer_lens".
 - **Impact:** stage 05 is the riskiest. Per spec rule 5, if it can't run on a T4 / doesn't
   support Qwen2.5, it is **stubbed, marked incomplete, and logged** — not faked.
+- **Verified (CircuitKIT 0.2.2 inspected):** real API is `Pipeline(model, task=).discover(
+  algorithm="eap-ig", sparsity=, n_examples=)`; refusal has **no built-in task** — it is done via
+  `Pipeline.from_custom_data(model, data, clean_prompt=, clean_answer=, corrupt_prompt=,
+  corrupt_answer=)`. Install **pulls a CUDA torch build** (`nvidia-cudnn-cu13`) and pins
+  `transformer-lens==3.8.0`, which can clash with Colab's preinstalled torch. Qwen2.5 is not among
+  the "validated on real weights" models. **Decision:** stage 05 notebook *attempts* discovery on
+  Qwen2.5-0.5B and, on any load/OOM/arch failure, prints `STAGE 05 INCOMPLETE` with the error and
+  logs it here — it never fabricates a circuit. The scoreboard (stage 07) does not depend on it.
+- **Also:** two concurrent `uv pip install`s contend the shared cache lock
+  (`Timeout … lock on nvidia-cudnn-cu13`); install tools sequentially or with a separate
+  `UV_CACHE_DIR`.
 
 ### P-8 — CuratorKIT generation needs a served LLM; 0.5B may fail the JSON judge · `api` · ⚪
 - **Found:** generation routes through **LiteLLM** to an OpenAI-compatible endpoint

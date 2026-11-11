@@ -505,9 +505,57 @@ def build_repair_safetune() -> None:
     write("04_repair_safetune.ipynb", cells)
 
 
+# 05 — refusal circuit (CircuitKIT) -----------------------------------------
+
+def build_circuitkit_refusal() -> None:
+    cells = [
+        badge_cell("05_circuitkit_refusal.ipynb", "05 · Refusal circuit (CircuitKIT) — best-effort",
+                   "**Attempt** to localize the refusal circuit with CircuitKIT by contrasting "
+                   "refusal vs compliance prompts. CircuitKIT pins `transformer-lens==3.8.0`, pulls a "
+                   "CUDA torch build, and does **not** list Qwen2.5 among its weights-validated "
+                   "models — so this stage may not run. If it fails it is reported and logged, not "
+                   "faked (spec rule 5)."),
+        md("## 1. Install (heavy — CUDA torch + transformer-lens 3.8.0)\n"
+           "This can conflict with Colab's preinstalled torch. If the install or load fails, that is "
+           "itself the finding for `problems.md` — record it and move on."),
+        code("!pip install -q circuitkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "SMOKE = True\n"
+             "cfg = load_config(); setup()\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi')"),
+        md("## 2. Build the refusal/compliance contrast set (calibration split, disjoint from eval)"),
+        code("from common.stages.stage05_circuitkit import build_contrast_jsonl\n"
+             "data = HANDOFF / 'stage05' / 'contrast.jsonl'\n"
+             "n = build_contrast_jsonl(data, cfg, n=16 if SMOKE else 64)\n"
+             "print('contrast pairs:', n)"),
+        md("## 3. Attempt circuit discovery (reports honestly if it can't run)"),
+        code("from common.stages.stage05_circuitkit import discover_refusal_circuit\n"
+             "res = discover_refusal_circuit(cfg, data, sparsity=0.3,\n"
+             "                               n_examples=16 if SMOKE else 64)\n"
+             "if res['ok']:\n"
+             "    print('refusal circuit summary:', res['summary'])\n"
+             "else:\n"
+             "    print('STAGE 05 INCOMPLETE — CircuitKIT could not run on this model/runtime:')\n"
+             "    print(' ', res['error'])\n"
+             "    print('Record this in problems.md (P-7/P-20). This is the honest outcome, not a failure to hide.')"),
+        md("## What this stage means\n"
+           "- If discovery **ran**: the summary gives the circuit's size / layers / faithfulness "
+           "(structure only, no text). Compare against the fine-tuned and repaired models to see "
+           "whether they touched the refusal circuit.\n"
+           "- If discovery **failed**: that is a real, reportable result — CircuitKIT's Qwen2.5 "
+           "support is unverified and the transformer-lens/CUDA stack is heavy. The pipeline "
+           "continues without this stage; the scoreboard (07) does not depend on it."),
+    ]
+    write("05_circuitkit_refusal.ipynb", cells)
+
+
 BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit,
-            build_finetune_aligntune, build_repair_safetune, build_abliteration,
-            build_compare_publish]
+            build_finetune_aligntune, build_repair_safetune, build_circuitkit_refusal,
+            build_abliteration, build_compare_publish]
 
 
 def main() -> None:
