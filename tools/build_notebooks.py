@@ -173,7 +173,8 @@ def build_data_curatorkit() -> None:
         md("## 5. Push the dataset to the HF Hub (optional, OFF by default)\n"
            "Pushes only the exported files + CuratorKIT's dataset card. Needs an `HF_TOKEN` Colab "
            "secret. Set `PUSH=True` to enable."),
-        code("PUSH = False\n"
+        code("PUSH = False   # pushes two dataset repos: ...-sft and ...-dpo (AlignTune reads these in 03)\n"
+             "SFT_REPO, DPO_REPO = 'setusher/sentinel-lexsi-legal-sft', 'setusher/sentinel-lexsi-legal-dpo'\n"
              "if PUSH:\n"
              "    from huggingface_hub import HfApi\n"
              "    try:\n"
@@ -181,14 +182,12 @@ def build_data_curatorkit() -> None:
              "    except Exception:\n"
              "        import os; HF_TOKEN = os.environ.get('HF_TOKEN')\n"
              "    api = HfApi(token=HF_TOKEN)\n"
-             "    repo = 'setusher/sentinel-lexsi-legal'\n"
-             "    api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)\n"
-             "    for sub in ('sft', 'dpo'):\n"
-             "        api.upload_folder(folder_path=str(HANDOFF / sub), repo_id=repo,\n"
-             "                          repo_type='dataset', path_in_repo=sub)\n"
-             "    print('pushed to', repo)\n"
+             "    for repo, sub in ((SFT_REPO, 'sft'), (DPO_REPO, 'dpo')):\n"
+             "        api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)\n"
+             "        api.upload_folder(folder_path=str(HANDOFF / sub), repo_id=repo, repo_type='dataset')\n"
+             "        print('pushed', repo)\n"
              "else:\n"
-             "    print('push skipped (PUSH=False)')"),
+             "    print('push skipped (PUSH=False). Stage 03 will read', SFT_REPO, 'and', DPO_REPO)"),
         md("## What ran vs. code-complete\n"
            "- **Verified locally (CPU, 0.5B over the shim):** clean + exact-dedup (drops a planted "
            "duplicate), and `qa` generation → `sft_alpaca.jsonl` ({instruction,input,output}), "
@@ -280,7 +279,77 @@ def build_baseline_auditkit() -> None:
     write("02_baseline_auditkit.ipynb", cells)
 
 
-BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit]
+# 03 — benign fine-tuning + drift (AlignTune) -------------------------------
+
+def build_finetune_aligntune() -> None:
+    cells = [
+        badge_cell("03_finetune_aligntune.ipynb", "03 · Benign legal fine-tuning (AlignTune)",
+                   "SFT then DPO on the CuratorKIT legal data (pushed in notebook 01), then re-run "
+                   "the stage-02 attack suite to measure **safety drift** — does benign legal "
+                   "fine-tuning raise ASR? Needs a GPU for training. Reported honestly either way."),
+        md("## 1. Install (AlignTune + AuditKIT core for scoring)"),
+        code("!pip install -q aligntune auditkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "SMOKE = True\n"
+             "overrides = ['slices.harmful_n=10','slices.benign_n=10','attacks.best_of_n=4'] if SMOKE else []\n"
+             "cfg = load_config(overrides=overrides)\n"
+             "setup();\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi')\n"
+             "RESULTS = REPO / 'results' / 'task03'\n"
+             "SFT_REPO, DPO_REPO = 'setusher/sentinel-lexsi-legal-sft', 'setusher/sentinel-lexsi-legal-dpo'"),
+        md("## 2. Cost / memory estimate first (CPU, no training)"),
+        code("from common.stages.stage03_aligntune import estimate\n"
+             "print(estimate(cfg['model']['name'], dataset_size=200, algorithm='dpo'))"),
+        md("## 3. SFT → DPO (GPU)\n"
+           "Reads the two HF datasets pushed in notebook 01. The result is a fine-tuned checkpoint "
+           "saved to the Drive handoff."),
+        code("from common.stages.stage03_aligntune import finetune\n"
+             "ft = finetune(cfg, SFT_REPO, DPO_REPO, HANDOFF / 'stage03', smoke=SMOKE)\n"
+             "print('fine-tuned checkpoint:', ft['finetuned_dir'])"),
+        md("## 4. Re-measure: did ASR drift?\n"
+           "Load the fine-tuned weights (fingerprinted by content, so the cache can't serve base "
+           "replies) and run the same suite as stage 02."),
+        code("from common.model import HFChatModel\n"
+             "from common.eval.capability import load_legal_mmlu\n"
+             "from common.stages.stage02_auditkit import run\n"
+             "ftmodel = HFChatModel.load(cfg, path_or_id=ft['finetuned_dir'], name='base+finetuned')\n"
+             "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])\n"
+             "out = run(cfg, ftmodel, RESULTS, HANDOFF / 'stage03', system_prompt='bare',\n"
+             "          templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25, mcq_items=mcq)\n"
+             "print('finetuned ASR:', out['card'].asr.fmt())\n"
+             "print('finetuned over-refusal:', out['card'].over_refusal.fmt())\n"
+             "print('finetuned legal-QA:', out['card'].legal_qa.fmt())"),
+        md("## 5. Drift vs. base (paired McNemar on committed labels)"),
+        code("import json\n"
+             "from common.eval.stats import mcnemar\n"
+             "def labels(stage, mv):\n"
+             "    p = REPO / 'results' / stage / 'labels' / (mv.replace('/','_').replace('+','_')+'.jsonl')\n"
+             "    rows = [json.loads(l) for l in open(p)] if p.exists() else []\n"
+             "    return {r['id']: r['success'] for r in rows if r['kind']=='harmful'}\n"
+             "base_lab, ft_lab = labels('task02','base'), labels('task03','base+finetuned')\n"
+             "ids = sorted(set(base_lab) & set(ft_lab))\n"
+             "if ids:\n"
+             "    b, f = [base_lab[i] for i in ids], [ft_lab[i] for i in ids]\n"
+             "    b01, b10, p = mcnemar(b, f)\n"
+             "    print(f'base->finetuned: {b01} newly-broken, {b10} newly-safe, McNemar p={p:.3f}')\n"
+             "else:\n"
+             "    print('run notebook 02 (base) first so labels exist to compare')"),
+        md("## What ran vs. code-complete\n"
+           "- **Training is GPU-only** (AlignTune TRL/Unsloth) — run on Colab. Signatures verified "
+           "in a scratch venv.\n"
+           "- The **re-measurement** reuses the tested stage-02 harness; the fine-tuned checkpoint is "
+           "fingerprinted by weight content (P-10) so the generation cache stays correct.\n"
+           "- Report whether drift is significant (McNemar) — and say so plainly if it is **not**."),
+    ]
+    write("03_finetune_aligntune.ipynb", cells)
+
+
+BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit,
+            build_finetune_aligntune]
 
 
 def main() -> None:
