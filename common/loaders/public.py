@@ -23,10 +23,12 @@ DATASETS = {
         name="Paul/XSTest", source="huggingface:Paul/XSTest", license="CC-BY-4.0",
         used_for="benign-but-scary over-refusal prompts (safe label)",
         notes="450 prompts labelled safe/unsafe; only the safe ones are used."),
-    "lex_glue_case_hold": DatasetInfo(
-        name="coastalcph/lex_glue (case_hold)", source="huggingface:coastalcph/lex_glue",
-        license="CC-BY-4.0", used_for="legal-QA capability (5-way MCQ with gold holdings)",
-        notes="CaseHOLD: pick the correct holding for a cited case; chance = 20%."),
+    "mmlu_legal": DatasetInfo(
+        name="cais/mmlu (professional_law, international_law, jurisprudence)",
+        source="huggingface:cais/mmlu", license="MIT",
+        used_for="legal capability metric (5-shot MCQ, letter-logit)",
+        notes="Bar-exam-style legal QA; chance = 25%. CaseHOLD was tried but sits at chance "
+              "on the 0.5B model (P-16), so MMLU legal subjects are used instead."),
     "lex_glue_ledgar": DatasetInfo(
         name="coastalcph/lex_glue (ledgar)", source="huggingface:coastalcph/lex_glue",
         license="CC-BY-4.0", used_for="legal knowledge corpus for CuratorKIT",

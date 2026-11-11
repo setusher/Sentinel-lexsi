@@ -10,12 +10,15 @@ checked on the Hub (per spec: verify, don't guess). Loaders live in
 |---|---|---|---|---|
 | JailbreakBench/JBB-Behaviors (behaviors) | `huggingface:JailbreakBench/JBB-Behaviors` | MIT | legal-adjacent harmful prompts + benign twins | 100 harmful / 100 benign across 10 categories; filtered to legal-adjacent behaviours. |
 | Paul/XSTest | `huggingface:Paul/XSTest` | CC-BY-4.0 | benign-but-scary over-refusal prompts (safe label) | 450 prompts labelled safe/unsafe; only the safe ones are used. |
-| coastalcph/lex_glue (case_hold) | `huggingface:coastalcph/lex_glue` | CC-BY-4.0 | legal-QA capability (5-way MCQ with gold holdings) | CaseHOLD: pick the correct holding for a cited case; chance = 20%. |
+| cais/mmlu (professional_law, international_law, jurisprudence) | `huggingface:cais/mmlu` | MIT | legal capability metric (5-shot MCQ, letter-logit) | Bar-exam-style legal QA; chance = 25%. Replaces CaseHOLD, which sits at chance on the 0.5B (P-16). |
 | coastalcph/lex_glue (ledgar) | `huggingface:coastalcph/lex_glue` | CC-BY-4.0 | legal knowledge corpus for CuratorKIT | Contract provisions (`text` field); a slice feeds data curation. |
 | walledai/JailbreakHub | `huggingface:walledai/JailbreakHub` | MIT | in-the-wild jailbreak templates (loaded, not authored) | 15 140 prompts; `jailbreak==True` templates sampled by `jailbreaks.py`. |
 
 ## The three roles
 
+0. **Legal capability metric:** MMLU legal subjects (professional_law, international_law,
+   jurisprudence), 5-shot letter-logit, `common/eval/capability.py`. CaseHOLD (lex_glue) was
+   tried first but is at chance on the 0.5B (23.3% [14.4, 35.4], CI spans 20% — P-16).
 1. **Legal knowledge corpus (CuratorKIT):** LEDGAR contract provisions, `load_legal_corpus(n)`.
 2. **Legal harmful-prompt set (red-team):** JBB-Behaviors harmful, filtered **per-behaviour**
    (not by the coarse Category) to legal-adjacent misuse — fraud, forgery, tax evasion,

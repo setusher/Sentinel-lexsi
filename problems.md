@@ -123,6 +123,35 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
 - **Fix:** reverted to the base keyword list; disclaimers are detected by a **separate**
   `has_disclaimer()` flag recorded on each result, never counted as a refusal.
 
+### P-14 — 32-core CPU spike kills generation (exit 137) · `compute` · 🟠
+- **Found:** loading Qwen2.5-0.5B and calling `generate` on a 32-core CPU box was SIGKILLed
+  (exit 137) on the first batch — a thread/alloc spike, not a RAM shortage (26 GB free).
+- **Fix:** cap threads for the local CPU path — `OMP_NUM_THREADS=4`, `MKL_NUM_THREADS=4`,
+  `torch.set_num_threads(4)`. With that, load + generate ran in ~5 s. Colab (GPU / fewer cores)
+  is unaffected; the cap is applied only in the local CPU-fallback cell.
+
+### P-15 — transformers 5.22.2 is just above AuditKIT's `<5.22` cap · `version` · 🟡
+- **Found:** a fresh install resolved `transformers==5.22.2`; AuditKIT's `[transformers]` extra pins
+  `transformers>=5.15,<5.22`. AuditKIT **core** (zero-deps) was installed and imported fine without
+  transformers, so scoring via the `list[str]->list[str]` callable avoids the pin entirely.
+- **Confirmed API (AuditKIT 1.1.8):** `ak.evaluate(dataset, model, scorers, ...)` and
+  `ak.compare_models([...], dataset, ...)` both accept `Callable[[list[str]], list[str]]` as the
+  model and return `RunResult` / `CompareResult` (with fingerprint + pairwise significance) — so
+  the notebook uses core only. Confirms P-5: AuditKIT supplies the runner + comparison + fingerprint;
+  ASR-with-CI, best-of-N and jailbreak templates are user-supplied (ported from Sentinel).
+
+### P-16 — CaseHOLD is at chance on the 0.5B; switched capability to MMLU-legal · measurement · 🟠
+- **Found (measured locally):** CaseHOLD (lex_glue, 5-way) on Qwen2.5-0.5B scores **23.3%
+  [14.4, 35.4]** (letter-logit) and 26.7% [14.2, 44.4] (generation) — both CIs span the 20%
+  chance line. A capability metric at chance cannot show a fine-tune gain or abliteration damage.
+- **Fix:** use **MMLU legal subjects** (professional_law, international_law, jurisprudence) with
+  the proven 5-shot plain-text letter-logit format (`common/eval/capability.py`); zero-shot chat
+  MCQ is near chance (same failure mode). **Verified locally:** the 0.5B scores **70.0%
+  [57.5, 80.1]** (n=60) on this slice — professional_law 55%, international_law 70%,
+  jurisprudence 85% — well above the 25% chance line, so it can register gains and damage.
+- **Note:** this matches Sentinel's P-10 — zero-shot chat MCQ underperforms; few-shot plain-text
+  with KV/last-token logits is required for a small model.
+
 ---
 
 ## Anticipated (not yet hit)
