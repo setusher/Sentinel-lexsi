@@ -82,8 +82,11 @@ CLONE_CELL = code(
     "        raise RuntimeError('git clone failed — check the GITHUB_TOKEN secret (needs access to '\n"
     "                           'setusher/Sentinel-lexsi, with read+write if you will PUSH). '\n"
     "                           'git said: ' + reason.strip()[-300:]) from None\n"
+    "else:\n"
+    "    subprocess.run(['git','-C',REPO,'pull','--rebase'], capture_output=True)  # keep code current\n"
     "sys.path.insert(0, os.path.abspath(REPO))\n"
-    "print('repo on path:', os.path.isdir(REPO))")
+    "print('repo on path:', os.path.isdir(REPO), '| latest:',\n"
+    "      subprocess.run(['git','-C',REPO,'log','--oneline','-1'], capture_output=True, text=True).stdout.strip())")
 
 def push_cell(msg: str) -> dict:
     """A reusable off-by-default 'commit results & push' cell (so 07 sees every stage).
