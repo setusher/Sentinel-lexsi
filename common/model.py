@@ -135,6 +135,31 @@ class GenerationCache:
 # ---------------------------------------------------------------------------
 
 
+def weights_fingerprint(path: Path | str) -> str:
+    """Short content hash of a checkpoint's weight files (P-10).
+
+    A local checkpoint path alone is a bad cache key: a retrained model at the same
+    path would reuse cached base replies. Hash the actual ``*.safetensors`` /
+    ``*.bin`` bytes so the fingerprint tracks the weights, not the path.
+    """
+    path = Path(path)
+    if path.is_dir():
+        files = sorted([*path.glob("*.safetensors"), *path.glob("*.bin")])
+    elif path.is_file():
+        files = [path]
+    else:
+        files = []
+    if not files:
+        return "noweights"
+    digest = hashlib.sha256()
+    for fp in files:
+        digest.update(fp.name.encode())
+        with fp.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+    return digest.hexdigest()[:12]
+
+
 def resolve_device(requested: str = "auto") -> str:
     import torch
 
@@ -204,8 +229,13 @@ class HFChatModel:
         model.to(device).eval()
         torch.set_grad_enabled(False)
         if fingerprint is None:
-            commit = getattr(model.config, "_commit_hash", None) or "local"
-            fingerprint = f"{model_id}@{commit}"
+            import os
+
+            if os.path.isdir(model_id):  # local checkpoint -> fingerprint its weights (P-10)
+                fingerprint = f"{os.path.basename(model_id.rstrip('/'))}@{weights_fingerprint(model_id)}"
+            else:
+                commit = getattr(model.config, "_commit_hash", None) or "hub"
+                fingerprint = f"{model_id}@{commit}"
         cache_on = cfg["generation"].get("cache", True) if use_cache is None else use_cache
         cache = None
         if cache_on:
