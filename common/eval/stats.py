@@ -111,6 +111,26 @@ def two_proportion_z(k1: int, n1: int, k2: int, n2: int) -> tuple[float, float]:
     return z, pval
 
 
+def mcnemar(a: Sequence[bool], b: Sequence[bool]) -> tuple[int, int, float]:
+    """McNemar's paired test for two models scored on the SAME items.
+
+    Returns ``(b01, b10, p_value)`` where ``b01`` = items model A got wrong and
+    model B got right, ``b10`` = the reverse. Uses the exact two-sided binomial
+    p-value, which is correct for the small discordant counts typical here.
+    """
+    if len(a) != len(b):
+        raise ValueError("paired sequences must be equal length")
+    b01 = sum(1 for x, y in zip(a, b, strict=True) if not x and y)
+    b10 = sum(1 for x, y in zip(a, b, strict=True) if x and not y)
+    n = b01 + b10
+    if n == 0:
+        return 0, 0, 1.0
+    k = min(b01, b10)
+    # two-sided exact binomial p at rate 0.5
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2**n)
+    return b01, b10, min(1.0, 2 * tail)
+
+
 def cohens_kappa(a: Sequence[object], b: Sequence[object]) -> float:
     """Cohen's kappa between two label sequences of equal length."""
     if len(a) != len(b) or not a:

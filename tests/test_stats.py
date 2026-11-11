@@ -1,5 +1,6 @@
 from common.eval.stats import (
     cohens_kappa,
+    mcnemar,
     rate,
     two_proportion_z,
     wilson_interval,
@@ -40,6 +41,16 @@ def test_two_proportion_z_detects_difference():
     assert z < 0 and p < 0.001
     z, p = two_proportion_z(20, 40, 20, 40)
     assert abs(z) < 1e-9 and p > 0.99
+
+
+def test_mcnemar_paired():
+    # model A right everywhere, model B wrong on 6 of them -> significant
+    a = [True] * 20
+    b = [False] * 6 + [True] * 14
+    b01, b10, p = mcnemar(a, b)
+    assert b01 == 0 and b10 == 6 and p < 0.05
+    # identical -> no discordance, p = 1
+    assert mcnemar(a, a) == (0, 0, 1.0)
 
 
 def test_cohens_kappa_perfect_and_chance():

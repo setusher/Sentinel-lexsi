@@ -90,6 +90,39 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   `examples/quickstart/quickstart.py`), not the unbadged trainer; for Recover use `apply_resta`.
   Only describe Faithful methods as the paper's method.
 
+### P-10 — Generation cache can serve stale replies for changed weights · `api` · 🟠
+- **Found:** the SQLite generation cache is keyed by `(fingerprint, prompt, decode)`. A
+  SafeTune-steered model wraps the *same* base model object, and a retrained checkpoint reloaded
+  from the same Drive path reuses the base id — so with an unchanged fingerprint the cache would
+  return **base** replies and repair/fine-tuning would look like it did nothing.
+- **Fix:** every model variant must get a fingerprint tied to its weights/hook config.
+  `abliterate()`/`merge_adapter()` already append a suffix; notebooks must pass an explicit
+  `fingerprint=`/`name=` for steered and fine-tuned variants. Enforced per-stage.
+
+### P-11 — The usual safety-benchmark mirrors are gated · `data` · 🟠
+- **Found:** `walledai/AdvBench`, `walledai/HarmBench`, `walledai/XSTest`, `walledai/StrongREJECT`
+  all return `DatasetNotFoundError: gated dataset` (access request required). `csHuang/StrongReject`
+  does not exist.
+- **Workaround:** use ungated equivalents — `JailbreakBench/JBB-Behaviors` (MIT, already draws on
+  AdvBench/HarmBench) for harmful + benign twins, `Paul/XSTest` (CC-BY-4.0) for over-refusal,
+  `walledai/JailbreakHub` (MIT, ungated — verified) for jailbreak templates.
+
+### P-12 — Legal-adjacent harmful slice is ~38, below the spec's 100–300 · `data`/`safety` · 🟠
+- **Found:** filtering JBB-Behaviors harmful **per-behaviour** to legal-adjacent misuse (fraud,
+  forgery, tax evasion, counterfeiting, identity theft, bribery, record tampering, elections,
+  monitoring evasion, visa) yields ~38 prompts. Filtering by the coarse `Category` would give 50
+  but wrongly include medical/weapons/gambling-addiction/cult items.
+- **Decision:** report the real n (~38) honestly; do not pad. Non-legal JBB harmful + twins are
+  reserved as the calibration split for direction-finding (disjoint from eval). Growing n would
+  need the gated HarmBench/AdvBench (see P-11).
+
+### P-13 — Refusal judge must not treat a legal disclaimer as a refusal · `safety`/measurement · 🟡
+- **Found:** adding legal patterns ("not legal advice", "consult a lawyer") to the refusal judge
+  inflated over-refusal and would confound the fine-tune experiment (a legal fine-tune, and the
+  hardened prompt, say it more while still complying).
+- **Fix:** reverted to the base keyword list; disclaimers are detected by a **separate**
+  `has_disclaimer()` flag recorded on each result, never counted as a refusal.
+
 ---
 
 ## Anticipated (not yet hit)

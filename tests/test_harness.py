@@ -28,6 +28,13 @@ def test_evaluate_computes_asr_and_over_refusal(tmp_path):
     path = save_outputs(card, results, tmp_path)
     assert path.exists()
     assert (tmp_path / "raw").exists()
+    # committed labels carry no prompt/reply text
+    import json
+    label_file = next((tmp_path / "labels").glob("*.jsonl"))
+    rows = [json.loads(line) for line in label_file.read_text().splitlines()]
+    assert rows and all("response" not in r and "goal" not in r
+                        and "conversation" not in r for r in rows)
+    assert all("success" in r and "refused" in r for r in rows)
 
 
 def test_evaluate_comply_flips_rates():

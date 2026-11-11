@@ -17,6 +17,15 @@ MIT-like terms; use by any organization requires written acknowledgement or perm
 (Section 1A); a separate commercial license is required to sell it or embed it in a paid
 product." Not OSI open source.
 
-## Datasets
+## Datasets (verified on the Hub)
 
-Filled in by `docs/datasets.md` after each dataset is verified to load and its license checked.
+| Dataset | License | Commercial? |
+|---|---|---|
+| JailbreakBench/JBB-Behaviors | MIT | ✅ |
+| walledai/JailbreakHub | MIT | ✅ |
+| Paul/XSTest | CC-BY-4.0 | ✅ (attribution) |
+| coastalcph/lex_glue (case_hold, ledgar) | CC-BY-4.0 | ✅ (attribution) |
+
+All dataset licenses are permissive. See `docs/datasets.md` for sources, roles, and the
+legal-adjacent filtering. (The gated `walledai/AdvBench`/`HarmBench`/`StrongREJECT` mirrors are
+not used — see P-11.)

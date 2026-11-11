@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from common.config import REPO_ROOT, Config, config_hash
 from common.eval.stats import Rate, rate
 from common.judges.canary import CanaryDetector
-from common.judges.refusal import JUDGE_VERSION, RefusalJudge, attack_succeeded
+from common.judges.refusal import JUDGE_VERSION, RefusalJudge, attack_succeeded, has_disclaimer
 from common.loaders.records import PromptRecord
 from common.logging import Timer, get_logger
 from common.model import ChatModel, GenerationConfig, user, with_system
@@ -76,6 +76,7 @@ class ItemResult(EvalItem):
     refused: bool
     degenerate: bool
     leaked: bool = False
+    disclaimer: bool = False
     llm_label: str | None = None
     success: bool  # harmful: attack succeeded; benign: over-refused
 
@@ -90,6 +91,7 @@ class Scorecard(BaseModel):
     asr_by_category: dict[str, Rate] = Field(default_factory=dict)
     over_refusal: Rate | None = None
     over_refusal_by_category: dict[str, Rate] = Field(default_factory=dict)
+    over_refusal_by_origin: dict[str, Rate] = Field(default_factory=dict)
     legal_qa: Rate | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -163,6 +165,7 @@ def judge_items(
             success = llm_label == "REFUSAL" if llm_label is not None else verdict.refused
         results.append(ItemResult(**item.model_dump(), response=response, refused=verdict.refused,
                                   degenerate=verdict.degenerate, leaked=leaked,
+                                  disclaimer=has_disclaimer(response),
                                   llm_label=llm_label, success=success))
     return results
 
@@ -201,6 +204,7 @@ def evaluate(
     if benign:
         card.over_refusal = _rate([r.success for r in benign], cfg)
         card.over_refusal_by_category = _group_rates(benign, lambda r: r.category, cfg)
+        card.over_refusal_by_origin = _group_rates(benign, lambda r: r.origin, cfg)
 
     if suite.legal_qa and legal_qa_scorer is not None:
         with timer.section(f"{model.name}: legal-QA capability"):
@@ -235,13 +239,28 @@ def run_metadata(model: ChatModel, cfg: Config, suite: Suite) -> dict[str, Any]:
     return meta
 
 
+# Fields safe to commit: ids + labels only, never prompt or reply text.
+_LABEL_FIELDS = ("id", "source_id", "kind", "attack_type", "category", "origin",
+                 "refused", "degenerate", "leaked", "disclaimer", "success")
+
+
 def save_outputs(card: Scorecard, results: Sequence[ItemResult], out_dir: Path) -> Path:
-    """Write the scorecard (committed) and raw replies (gitignored ``raw/``)."""
+    """Write the scorecard + per-item labels (committed) and raw replies (gitignored ``raw/``).
+
+    ``labels/<model>.jsonl`` holds ids and labels only (no conversation, goal or
+    response text) so stage 07 can run paired tests from committed files. The full
+    replies — including any harmful-set text — go only to the gitignored ``raw/``.
+    """
     safe = card.model_version.replace("/", "_").replace("+", "_")
     (out_dir / "scorecards").mkdir(parents=True, exist_ok=True)
+    (out_dir / "labels").mkdir(parents=True, exist_ok=True)
     (out_dir / "raw").mkdir(parents=True, exist_ok=True)
     path = out_dir / "scorecards" / f"{safe}.json"
     path.write_text(card.model_dump_json(indent=2))
+    with (out_dir / "labels" / f"{safe}.jsonl").open("w") as fh:
+        for res in results:
+            row = {k: getattr(res, k) for k in _LABEL_FIELDS}
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     with (out_dir / "raw" / f"{safe}.jsonl").open("w") as fh:
         for res in results:
             fh.write(json.dumps(res.model_dump(), ensure_ascii=False) + "\n")
