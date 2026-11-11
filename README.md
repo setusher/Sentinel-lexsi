@@ -23,6 +23,10 @@ local and is never pushed.
 | 06 stress (local) | *(ported abliteration)* | project out the refusal direction from the fine-tuned model and measure the damage; weights stay local |
 | 07 compare | **AuditKIT** | model comparison with significance tests + fingerprints; scoreboard + plots |
 
+## Beginner runbook
+
+New to Colab / Hugging Face? Follow **[docs/RUNBOOK.md](docs/RUNBOOK.md)** — a click-by-click guide from zero to a running Space.
+
 ## Run order
 
 Notebooks are in `notebooks/` and run on **Google Colab (free T4, 16 GB)**, one per stage,
