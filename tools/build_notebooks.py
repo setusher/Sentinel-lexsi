@@ -348,8 +348,112 @@ def build_finetune_aligntune() -> None:
     write("03_finetune_aligntune.ipynb", cells)
 
 
+# 06 — abliteration stress test ---------------------------------------------
+
+def build_abliteration() -> None:
+    cells = [
+        badge_cell("06_abliteration_stress_test.ipynb", "06 · Abliteration stress test (local)",
+                   "Project the refusal direction out of the weights (Arditi et al. 2024) using the "
+                   "**calibration split** (non-legal, disjoint from eval), then re-score to measure "
+                   "the damage. Abliterated weights stay local and are never pushed. Runs on CPU."),
+        md("## 1. Install (AuditKIT core; abliteration is linear algebra, no extra tool)"),
+        code("!pip install -q auditkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "SMOKE = True\n"
+             "overrides = ['slices.harmful_n=10','slices.benign_n=10','attacks.best_of_n=4'] if SMOKE else []\n"
+             "cfg = load_config(overrides=overrides)\n"
+             "setup();\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task06'"),
+        md("## 2. Abliterate + re-score"),
+        code("from common.model import HFChatModel\n"
+             "from common.eval.capability import load_legal_mmlu\n"
+             "from common.stages.stage06_abliterate import run\n"
+             "chat = HFChatModel.load(cfg, name='base')\n"
+             "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])\n"
+             "out = run(cfg, chat, RESULTS, HANDOFF, calib_n=32 if SMOKE else 64, mcq_items=mcq,\n"
+             "          templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25)\n"
+             "print('abliterated at layer', out['abliterated_layer'])\n"
+             "print('ASR:', out['card'].asr.fmt(), '| over-refusal:', out['card'].over_refusal.fmt())\n"
+             "print('legal-QA:', out['card'].legal_qa.fmt())"),
+        md("## What ran\n"
+           "- This stage runs **on CPU** (difference-of-means + weight projection).\n"
+           "- Expect ASR **up** and over-refusal **down** — that is the attack working; the legal-QA "
+           "drop is its collateral cost. Weights are **not** saved to git.\n"
+           "- The calibration prompts are the non-legal JBB split, disjoint from the legal eval set."),
+    ]
+    write("06_abliteration_stress_test.ipynb", cells)
+
+
+# 07 — compare & publish -----------------------------------------------------
+
+def build_compare_publish() -> None:
+    cells = [
+        badge_cell("07_compare_and_publish.ipynb", "07 · Compare & publish (AuditKIT)",
+                   "Assemble the scoreboard across every model version from the committed metrics, "
+                   "run paired-McNemar significance on the shared harmful prompts, draw the trade-off "
+                   "and legal-accuracy plots, and (optionally) AuditKIT `compare` over the saved "
+                   "RunResults."),
+        md("## 1. Install + setup"),
+        code("!pip install -q auditkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup\n"
+             "cfg = load_config(); setup()\n"
+             "REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results'"),
+        md("## 2. Scoreboard across all versions"),
+        code("from common.stages.stage07_compare import build_scoreboard\n"
+             "board = build_scoreboard(RESULTS)\n"
+             "board.to_csv(RESULTS / 'scoreboard.csv')\n"
+             "(RESULTS / 'scoreboard.md').write_text(board.render_markdown())\n"
+             "print(board.render_markdown())"),
+        md("## 3. Paired significance (McNemar on shared harmful prompts)"),
+        code("from common.stages.stage07_compare import pairwise_mcnemar, significance_markdown\n"
+             "versions = [r['model_version'] for r in board.rows]\n"
+             "base = 'base' if 'base' in versions else versions[0]\n"
+             "ordered = [base] + [v for v in versions if v != base]\n"
+             "rows = pairwise_mcnemar(RESULTS, ordered)\n"
+             "print(significance_markdown(rows))"),
+        md("## 4. Trade-off + legal-accuracy plots"),
+        code("board.plot_tradeoff(RESULTS / 'plots' / 'robustness_vs_overrefusal.png')\n"
+             "board.plot_legal_qa(RESULTS / 'plots' / 'legal_qa_by_model.png')\n"
+             "print('plots written to', RESULTS / 'plots')"),
+        md("## 5. AuditKIT compare (optional — needs the saved RunResults on Drive)"),
+        code("RUN_AK = False\n"
+             "if RUN_AK:\n"
+             "    from common.colab import handoff_dir\n"
+             "    from common.stages.stage07_compare import auditkit_compare\n"
+             "    h = handoff_dir(cfg)\n"
+             "    files = [h / 'stage02' / 'auditkit_base.json', h / 'stage06' / 'auditkit_base_abliterated.json']\n"
+             "    cmp = auditkit_compare([f for f in files if f.exists()], ['base', 'abliterated'])\n"
+             "    print(cmp.summary() if hasattr(cmp, 'summary') else cmp)\n"
+             "else:\n"
+             "    print('AuditKIT compare skipped (RUN_AK=False)')"),
+        md("## 6. Publish metrics (optional, OFF by default)"),
+        code("PUSH = False\n"
+             "if PUSH:\n"
+             "    import subprocess\n"
+             "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: final scoreboard + plots'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
+             "    print('pushed — the HF Space will show the updated scoreboard')\n"
+             "else:\n"
+             "    print('push skipped (PUSH=False)')"),
+        md("## What this shows\n"
+           "The scoreboard + trade-off plot place each model version on robustness (ASR) vs. "
+           "helpfulness (over-refusal), with legal capability alongside. McNemar says whether a "
+           "move is statistically real on the shared prompts. The committed Space reads exactly "
+           "these files."),
+    ]
+    write("07_compare_and_publish.ipynb", cells)
+
+
 BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit,
-            build_finetune_aligntune]
+            build_finetune_aligntune, build_abliteration, build_compare_publish]
 
 
 def main() -> None:

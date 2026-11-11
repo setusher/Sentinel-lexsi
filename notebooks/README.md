@@ -19,8 +19,8 @@ python tools/build_notebooks.py
 | `03_finetune_aligntune.ipynb` | AlignTune | **built** · SFT/DPO (GPU), drift re-measure + McNemar |
 | `04_repair_safetune.ipynb` | SafeTune | _planned_ |
 | `05_circuitkit_refusal.ipynb` | CircuitKIT | _planned_ |
-| `06_abliteration_stress_test.ipynb` | (ported) | _planned_ |
-| `07_compare_and_publish.ipynb` | AuditKIT | _planned_ |
+| `06_abliteration_stress_test.ipynb` | (ported) | **built** · CPU; refusal-direction removal + re-score |
+| `07_compare_and_publish.ipynb` | AuditKIT | **built** · scoreboard, McNemar, plots, AuditKIT compare |
 
 ## How they fit together
 
