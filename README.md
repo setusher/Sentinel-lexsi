@@ -46,16 +46,21 @@ or Drive. Notebook 07 compares from the committed labels.
 
 ## What was run vs. code-complete
 
-This section is kept honest per the spec. Filled in as stages are executed.
+Kept honest per the spec. The author's machine is **CPU-only (no GPU/Colab)**.
 
-| Stage | Status |
+| Piece | Status |
 |---|---|
-| shared harness (`common/`) | _in progress_ |
-| 01–07 notebooks | _not yet built_ |
+| shared harness (`common/`) | **done** — 49 unit tests pass, lint clean |
+| legal datasets + loaders | **verified loading**; harmful n=38 recorded (P-18) |
+| capability metric (MMLU-legal) | **verified on CPU** (~70% on a 60-item smoke; P-16) |
+| notebooks 00–07 | **built** (00–04, 06, 07 done; 05 in progress) |
+| Hugging Face Space | **built + seeded** with real CPU-smoke metrics |
+| tool APIs verified in scratch venvs | AuditKIT, CuratorKIT, AlignTune, SafeTune ✓; CircuitKIT pending |
 
-The author's local machine is **CPU-only (no GPU/Colab)**; shared code is unit-tested with
-the model mocked and CPU-smoke-tested locally. The GPU stages are marked
-**"code-complete, not run here"** until executed on Colab.
+**Run locally (CPU smoke, tiny n):** the test suite; CuratorKIT curation+QA generation over the
+shim; the base/hardened/abliterated scorecards now seeding the Space. **Not run here (needs
+Colab/GPU):** the full-size runs and the training stages (03 fine-tune, 04 repair) — code-complete,
+verified by signature + component tests. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) to run it.
 
 ## Licensing
 
