@@ -73,7 +73,8 @@ CLONE_CELL = code(
     "    try:\n"
     "        # capture_output keeps the token out of logs; on failure we show git's reason\n"
     "        # with the token redacted (the raw message would contain the token URL).\n"
-    "        subprocess.run(['git', 'clone', '--depth', '1', url], check=True, capture_output=True)\n"
+    "        # full clone (not --depth 1): a shallow clone can't rebase onto a moved main when pushing\n"
+    "        subprocess.run(['git', 'clone', url], check=True, capture_output=True)\n"
     "    except subprocess.CalledProcessError as e:\n"
     "        reason = (e.stderr or b'').decode('utf-8', 'ignore')\n"
     "        if token:\n"
@@ -84,23 +85,27 @@ CLONE_CELL = code(
     "sys.path.insert(0, os.path.abspath(REPO))\n"
     "print('repo on path:', os.path.isdir(REPO))")
 
-# Set a commit identity (a fresh Colab runtime has none) before any PUSH.
-GIT_IDENTITY = (
-    "    subprocess.run(['git','-C',str(REPO),'config','user.email',\n"
-    "                    '185233348+setusher@users.noreply.github.com'], check=True)\n"
-    "    subprocess.run(['git','-C',str(REPO),'config','user.name','Shradha Thakur'], check=True)\n")
-
-
 def push_cell(msg: str) -> dict:
-    """A reusable off-by-default 'commit results & push' cell (so 07 sees every stage)."""
+    """A reusable off-by-default 'commit results & push' cell (so 07 sees every stage).
+
+    Order matters: identity -> add -> commit -> pull --rebase -> push (rebasing before
+    committing fails on the uncommitted results). Token is redacted from all git output.
+    """
     return code("PUSH = False   # set True to send this stage's metrics (labels/plots only) to the repo\n"
                 "if PUSH:\n"
-                "    import subprocess\n"
-                + GIT_IDENTITY +
-                "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
-                f"    subprocess.run(['git','-C',str(REPO),'commit','-m','{msg}'], check=False)\n"
-                "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
-                "    print('pushed metrics — notebook 07 will include this stage')\n"
+                "    import subprocess, re\n"
+                "    def _git(*a):\n"
+                "        r = subprocess.run(['git','-C',str(REPO),*a], capture_output=True, text=True)\n"
+                "        out = re.sub(r'https://[^@\\s]+@', 'https://***@', r.stdout + r.stderr)\n"
+                "        if out.strip(): print('git', ' '.join(a), '->', out.strip()[:200])\n"
+                "        return r\n"
+                "    _git('config','user.email','185233348+setusher@users.noreply.github.com')\n"
+                "    _git('config','user.name','Shradha Thakur')\n"
+                "    _git('add','results')\n"
+                f"    _git('commit','-m','{msg}')\n"
+                "    _git('pull','--rebase')\n"
+                "    _git('push')\n"
+                "    print('push attempted (see git output above)')\n"
                 "else:\n"
                 "    print('push skipped (PUSH=False) — 07 only sees stages you push')")
 
@@ -312,17 +317,8 @@ def build_baseline_auditkit() -> None:
              "               xlabel='leak rate (%)')\n"
              "print(board.render_markdown())"),
         md("## 5. Timing + commit metrics (optional, OFF by default)"),
-        code("print(base['timing'].markdown())\n"
-             "PUSH = False\n"
-             "if PUSH:\n"
-             "    import subprocess\n"
-             + GIT_IDENTITY +
-             "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
-             "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: task02 baseline metrics'], check=True)\n"
-             "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
-             "    print('pushed metrics')\n"
-             "else:\n"
-             "    print('push skipped (PUSH=False)')"),
+        code("print(base['timing'].markdown())"),
+        push_cell("eval: task02 baseline metrics"),
         md("## What ran vs. code-complete\n"
            "- **Component-tested locally:** attacks, judges, CIs, best-of-N aggregation, injection "
            "rates, and the MMLU-legal scorer (≈70% on a 60-item CPU smoke). The AuditKIT "
@@ -510,16 +506,7 @@ def build_compare_publish() -> None:
              "else:\n"
              "    print('AuditKIT compare skipped (RUN_AK=False)')"),
         md("## 6. Publish metrics (optional, OFF by default)"),
-        code("PUSH = False\n"
-             "if PUSH:\n"
-             "    import subprocess\n"
-             + GIT_IDENTITY +
-             "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
-             "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: final scoreboard + plots'], check=True)\n"
-             "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
-             "    print('pushed — the HF Space will show the updated scoreboard')\n"
-             "else:\n"
-             "    print('push skipped (PUSH=False)')"),
+        push_cell("eval: final scoreboard + plots"),
         md("## What this shows\n"
            "The scoreboard + trade-off plot place each model version on robustness (ASR) vs. "
            "helpfulness (over-refusal), with legal capability alongside. McNemar says whether a "
