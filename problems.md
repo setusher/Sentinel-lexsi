@@ -260,7 +260,13 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   columns through its pipeline (SchemaGate → combine → normalize → inject system prompt). But
   `trainer.train()` on CPU then failed with `ValueError: No training dataset loaded`, so **training
   is GPU-to-verify** and the adapter-vs-merged output form is still unconfirmed — `load_finetuned`
-  covering both is the right call. Tell the user to expect a fix round after their first stage-03 run.
+  covering both is the right call.
+- **Root-caused and fixed (surfaced on the user's real run):** `setup_data()` does
+  `dataset_dict.get("train")`, and AlignTune **names the split after the data filename**. A folder
+  whose file is `data.jsonl` becomes a `"data"` split → `train_dataset` is None → `ValueError: No
+  training dataset loaded`. **Fix:** the training file must be named **`train.jsonl`** (verified:
+  `data.jsonl` fails, `train.jsonl` loads 8/8). Notebook 03's data-prep now copies to `train.jsonl`.
+  **Docs should say** the split name is filename-derived.
 - **Also assumed:** CuratorKIT's `dpo` export is `dpo.jsonl` (per its docs); notebook 01's push
   guards with `if f.exists()` and prints a skip if the name differs, so it fails loudly, not silently.
 

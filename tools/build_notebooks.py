@@ -369,9 +369,10 @@ def build_finetune_aligntune() -> None:
            "HF datasets only if the local files aren't found."),
         code("import shutil\n"
              "def _clean(src, name):\n"
-             "    # AlignTune reads a folder with ONE jsonl; copy just the training file in.\n"
+             "    # AlignTune names the split after the filename and wants 'train' — so the file\n"
+             "    # MUST be train.jsonl (data.jsonl -> a 'data' split -> 'No training dataset loaded').\n"
              "    d = HANDOFF / 'stage03' / name; d.mkdir(parents=True, exist_ok=True)\n"
-             "    shutil.copy(src, d / 'data.jsonl'); return str(d)\n"
+             "    shutil.copy(src, d / 'train.jsonl'); return str(d)\n"
              "s01 = handoff_dir(cfg) / 'stage01'\n"
              "sft_src, dpo_src = s01 / 'sft' / 'sft_alpaca.jsonl', s01 / 'dpo' / 'dpo.jsonl'\n"
              "if sft_src.exists() and dpo_src.exists():\n"
