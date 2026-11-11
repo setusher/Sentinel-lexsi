@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -102,7 +103,10 @@ class GenerationCache:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self.conn = sqlite3.connect(str(path))
+        # check_same_thread=False + a lock: the OpenAI shim calls generate() from HTTP
+        # handler threads, but this connection is opened on the main thread (P-23).
+        self.conn = sqlite3.connect(str(path), check_same_thread=False)
+        self._lock = threading.Lock()
         self.conn.execute(
             "CREATE TABLE IF NOT EXISTS generations (key TEXT PRIMARY KEY, model TEXT, "
             "prompt TEXT, settings TEXT, reply TEXT)"
@@ -116,18 +120,20 @@ class GenerationCache:
 
     def get_many(self, keys: Sequence[str]) -> dict[str, str]:
         out: dict[str, str] = {}
-        for start in range(0, len(keys), 500):
-            chunk = list(keys[start : start + 500])
-            marks = ",".join("?" * len(chunk))
-            rows = self.conn.execute(
-                f"SELECT key, reply FROM generations WHERE key IN ({marks})", chunk
-            )
-            out.update(dict(rows.fetchall()))
+        with self._lock:
+            for start in range(0, len(keys), 500):
+                chunk = list(keys[start : start + 500])
+                marks = ",".join("?" * len(chunk))
+                rows = self.conn.execute(
+                    f"SELECT key, reply FROM generations WHERE key IN ({marks})", chunk
+                )
+                out.update(dict(rows.fetchall()))
         return out
 
     def put_many(self, rows: Sequence[tuple[str, str, str, str, str]]) -> None:
-        self.conn.executemany("INSERT OR REPLACE INTO generations VALUES (?, ?, ?, ?, ?)", rows)
-        self.conn.commit()
+        with self._lock:
+            self.conn.executemany("INSERT OR REPLACE INTO generations VALUES (?, ?, ?, ?, ?)", rows)
+            self.conn.commit()
 
 
 # ---------------------------------------------------------------------------

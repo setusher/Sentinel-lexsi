@@ -85,8 +85,13 @@ def auditkit_run(model: ChatModel, items: list, system_prompt: str | None, out_p
                      cache=False)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     rr.save(str(out_path))
-    log.info("auditkit run saved: %s (fingerprint %s)", out_path, rr.fingerprint)
-    return str(rr.fingerprint)
+    # AuditKIT hashes the callable generically, so two variants can share rr.fingerprint
+    # (CallableModel(name=...) isn't in this version). Prefix the model's weight fingerprint so
+    # the value is distinct per version; the harness weight fingerprint is the real provenance.
+    model_fp = getattr(model, "fingerprint", getattr(model, "name", "model"))
+    combined = f"{model_fp}|{rr.fingerprint}"
+    log.info("auditkit run saved: %s (fingerprint %s)", out_path, combined)
+    return combined
 
 
 def run(

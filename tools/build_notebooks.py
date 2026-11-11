@@ -97,7 +97,7 @@ def push_cell(msg: str) -> dict:
                 "if PUSH:\n"
                 "    import subprocess\n"
                 + GIT_IDENTITY +
-                "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+                "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
                 f"    subprocess.run(['git','-C',str(REPO),'commit','-m','{msg}'], check=False)\n"
                 "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
                 "    print('pushed metrics — notebook 07 will include this stage')\n"
@@ -267,7 +267,7 @@ def build_baseline_auditkit() -> None:
              "setup();\n"
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg) / 'stage02'\n"
-             "REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task02'\n"
+             "REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task02'\nimport shutil as _sh; _sh.rmtree(RESULTS, ignore_errors=True)   # fresh dir (drops seed/stale rows)\n"
              "TEMPLATES_N, INJECT_N = (2, 5) if SMOKE else (8, 25)"),
         md("## 2. Load the base model"),
         code("from common.model import HFChatModel\n"
@@ -310,7 +310,7 @@ def build_baseline_auditkit() -> None:
              "if PUSH:\n"
              "    import subprocess\n"
              + GIT_IDENTITY +
-             "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: task02 baseline metrics'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
              "    print('pushed metrics')\n"
@@ -349,7 +349,7 @@ def build_finetune_aligntune() -> None:
              "setup();\n"
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi')\n"
-             "RESULTS = REPO / 'results' / 'task03'\n"
+             "RESULTS = REPO / 'results' / 'task03'\nimport shutil as _sh; _sh.rmtree(RESULTS, ignore_errors=True)   # fresh dir (drops seed/stale rows)\n"
              "from huggingface_hub import HfApi\n"
              "try:\n"
              "    from google.colab import userdata; HF_TOKEN = userdata.get('HF_TOKEN')\n"
@@ -425,7 +425,8 @@ def build_abliteration() -> None:
              "cfg = load_config(overrides=overrides)\n"
              "setup();\n"
              "if in_colab(): mount_drive()\n"
-             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task06'"),
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task06'\n"
+             "import shutil as _sh; _sh.rmtree(RESULTS, ignore_errors=True)   # fresh dir"),
         md("## 2. Abliterate + re-score"),
         code("from common.model import HFChatModel\n"
              "from common.eval.capability import load_legal_mmlu\n"
@@ -506,7 +507,7 @@ def build_compare_publish() -> None:
              "if PUSH:\n"
              "    import subprocess\n"
              + GIT_IDENTITY +
-             "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'pull','--rebase'], check=False)\n    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: final scoreboard + plots'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
              "    print('pushed — the HF Space will show the updated scoreboard')\n"
@@ -544,7 +545,7 @@ def build_repair_safetune() -> None:
              "cfg = load_config(overrides=overrides)\n"
              "setup();\n"
              "if in_colab(): mount_drive()\n"
-             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task04'\n"
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task04'\nimport shutil as _sh; _sh.rmtree(RESULTS, ignore_errors=True)   # fresh dir (drops seed/stale rows)\n"
              "ALPHA = 0.5   # WiSE-FT toward base/safety: 0 = fine-tuned only, 1 = base only"),
         md("## 2. Load base + the drifted (fine-tuned) model\n"
            "The drifted model is notebook 03's output on Drive. Run notebook 03 first."),

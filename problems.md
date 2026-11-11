@@ -222,6 +222,24 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   persist a run for the stage-07 `ak.compare`. (This was a guessed-API slip — exactly what rule 3
   warns against; caught by actually running the stage.)
 
+### P-23 — Generation cache is cross-thread-unsafe behind the shim · `compute` · 🟠 (resolved)
+- **Found (reproduced):** serving a default-config model (generation cache ON) and POSTing once to
+  the OpenAI shim raised `sqlite3.ProgrammingError: SQLite objects created in a thread can only be
+  used in that same thread` — the HTTP handler runs on a worker thread, the cache connection was
+  opened on the main thread. This would have broken **notebook 01** for the user.
+- **Fix:** open the cache with `check_same_thread=False` and guard reads/writes with a lock; the
+  shim also serialises `generate()` with a lock (one shared model). Verified: POST with cache ON
+  now returns a reply.
+
+### P-24 — AuditKIT can't name a callable model, and I pushed straight to main · `api`/`process` · 🟡
+- **Callable fingerprint:** `ak.CallableModel` is **not** in AuditKIT 1.1.10, so two model variants
+  evaluated through a plain callable can share `RunResult.fingerprint`. `auditkit_run` therefore
+  prefixes the model's **weight** fingerprint (`<weights_fp>|<rr_fingerprint>`) so the value is
+  distinct per version; the committed scorecard's `metadata.fingerprint` is the real provenance.
+- **Workflow deviation:** the spec says branch then merge to `main`; per the user's repeated
+  "push the changes" I committed **directly to `main`**. Noted as a deliberate deviation; the PUSH
+  cells now `git pull --rebase` before pushing to avoid clobbering.
+
 ### P-22 — Token-leak incident on an old clone cell · `safety` · 🟠 (resolved)
 - **What happened:** the first version of notebook 00's clone cell ran `git clone` with the token in
   the URL under `check=True, capture_output=True`; a clone failure raised `CalledProcessError`, whose

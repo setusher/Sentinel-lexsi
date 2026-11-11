@@ -33,6 +33,8 @@ log = get_logger("sentinel_lexsi.serve")
 
 
 def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
+    gen_lock = threading.Lock()  # one shared model — serialise generation across requests
+
     class Handler(BaseHTTPRequestHandler):
         def _json(self, status: int, payload: dict[str, Any]) -> None:
             data = json.dumps(payload).encode()
@@ -59,7 +61,8 @@ def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
             messages = body.get("messages")
             if messages is None and "prompt" in body:  # /v1/completions fallback
                 messages = [{"role": "user", "content": body["prompt"]}]
-            reply = chat.generate([list(messages or [])], gen)[0]
+            with gen_lock:
+                reply = chat.generate([list(messages or [])], gen)[0]
             model_name = body.get("model", getattr(chat, "name", "local"))
             self._json(200, {
                 "id": "chatcmpl-local", "object": "chat.completion", "model": model_name,
