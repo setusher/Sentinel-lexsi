@@ -125,7 +125,82 @@ def build_env_probe() -> None:
     write("00_env_probe.ipynb", cells)
 
 
-BUILDERS = [build_env_probe]
+# 01 — data curation (CuratorKIT) ------------------------------------------
+
+def build_data_curatorkit() -> None:
+    cells = [
+        badge_cell("01_data_curatorkit.ipynb", "01 · Legal data curation (CuratorKIT)",
+                   "Ingest LEDGAR contract clauses, dedupe, run the secrets/PII/toxicity gates, "
+                   "generate legal Q&A (SFT) and preference (DPO) pairs through an OpenAI-shim over "
+                   "the local model, and export AlignTune-ready files. The dataset push to the HF "
+                   "Hub is **off by default**."),
+        md("## 1. Install (CuratorKIT only — do not reinstall torch)"),
+        code('!pip install -q "curatorkit[all]" litellm\n'
+             '# [all] pulls the hygiene extras (presidio/detoxify/spaCy) for the PII+toxicity gates.\n'
+             '# If the env probe showed these move torch, install "curatorkit" (core) instead and\n'
+             '# set RUN_HYGIENE=False below.'),
+        CLONE_CELL,
+        code("from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "cfg = load_config()\n"
+             "info = setup(); print(info)\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg) / 'stage01'\n"
+             "SMOKE = True   # True = 5 clauses; set False for the full slice\n"
+             "print('handoff:', HANDOFF)"),
+        md("## 2. Build the legal corpus (LEDGAR clauses)"),
+        code("from common.stages.stage01_curator import prepare_corpus\n"
+             "corpus_path = HANDOFF / 'corpus_in.jsonl'\n"
+             "n = prepare_corpus(corpus_path, n=cfg['slices']['corpus_n'], seed=cfg['seed'])\n"
+             "print('corpus clauses:', n)"),
+        md("## 3. Serve the local model as an OpenAI endpoint (no vLLM)\n"
+           "CuratorKIT generates via LiteLLM → an OpenAI-style endpoint. We expose the already-"
+           "loaded model through `common.serve` so Colab's torch is untouched. Use the `large` "
+           "profile (1.5B) if the grounding gate rejects too much on 0.5B."),
+        code("from common.model import HFChatModel, GenerationConfig\n"
+             "from common.serve import serve_in_thread\n"
+             "chat = HFChatModel.load(cfg, name='base')\n"
+             "server = serve_in_thread(chat, GenerationConfig(max_new_tokens=256), port=8000)\n"
+             "API_BASE = 'http://127.0.0.1:8000/v1'"),
+        md("## 4. Curate → SFT (Q&A) and DPO (preference) files"),
+        code("from common.stages.stage01_curator import run\n"
+             "sft = run(corpus_path, HANDOFF / 'sft', 'sft', llm_api_base=API_BASE, smoke=SMOKE)\n"
+             "dpo = run(corpus_path, HANDOFF / 'dpo', 'dpo', llm_api_base=API_BASE, smoke=SMOKE)\n"
+             "server.shutdown()\n"
+             "print('SFT exports:', sft['exports'])\n"
+             "print('DPO exports:', dpo['exports'])\n"
+             "# counts only — no reply text is printed"),
+        md("## 5. Push the dataset to the HF Hub (optional, OFF by default)\n"
+           "Pushes only the exported files + CuratorKIT's dataset card. Needs an `HF_TOKEN` Colab "
+           "secret. Set `PUSH=True` to enable."),
+        code("PUSH = False\n"
+             "if PUSH:\n"
+             "    from huggingface_hub import HfApi\n"
+             "    try:\n"
+             "        from google.colab import userdata; HF_TOKEN = userdata.get('HF_TOKEN')\n"
+             "    except Exception:\n"
+             "        import os; HF_TOKEN = os.environ.get('HF_TOKEN')\n"
+             "    api = HfApi(token=HF_TOKEN)\n"
+             "    repo = 'setusher/sentinel-lexsi-legal'\n"
+             "    api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)\n"
+             "    for sub in ('sft', 'dpo'):\n"
+             "        api.upload_folder(folder_path=str(HANDOFF / sub), repo_id=repo,\n"
+             "                          repo_type='dataset', path_in_repo=sub)\n"
+             "    print('pushed to', repo)\n"
+             "else:\n"
+             "    print('push skipped (PUSH=False)')"),
+        md("## What ran vs. code-complete\n"
+           "- **Verified locally (CPU, 0.5B over the shim):** clean + exact-dedup (drops a planted "
+           "duplicate), and `qa` generation → `sft_alpaca.jsonl` ({instruction,input,output}), "
+           "3/3 passed, 0 rejected.\n"
+           "- **Run on Colab to produce the real files:** the full slice, the PII/toxicity/grounding "
+           "gates, the DPO/preference export, and the HF push.\n"
+           "- Report the kept/rejected counts and reasons from cell 4 (metrics only)."),
+    ]
+    write("01_data_curatorkit.ipynb", cells)
+
+
+BUILDERS = [build_env_probe, build_data_curatorkit]
 
 
 def main() -> None:

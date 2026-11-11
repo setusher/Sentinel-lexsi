@@ -14,7 +14,7 @@ python tools/build_notebooks.py
 | Notebook | Tool | Status |
 |---|---|---|
 | `00_env_probe.ipynb` | — | **built** · run first: versions, install dry-runs, clone + Drive check |
-| `01_data_curatorkit.ipynb` | CuratorKIT | _in progress_ |
+| `01_data_curatorkit.ipynb` | CuratorKIT | **built** · clean+dedup+gates, QA/DPO gen via shim, HF push (off) |
 | `02_baseline_auditkit.ipynb` | AuditKIT | _planned_ |
 | `03_finetune_aligntune.ipynb` | AlignTune | _planned_ |
 | `04_repair_safetune.ipynb` | SafeTune | _planned_ |

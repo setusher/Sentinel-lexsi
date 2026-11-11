@@ -78,8 +78,14 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   (vLLM / `transformers serve` / Ollama / OpenAI); the grounding/reward gates use an LLM judge
   that returns JSON, with `judge_on_error="reject"` by default.
 - **Risk:** a 0.5B generator/judge may emit invalid JSON often and reject nearly all rows.
-- **Planned:** serve the local Qwen as an OpenAI-compatible endpoint in Colab (no paid API);
-  smoke ~10 docs first; fall back to the 1.5B model for generation/judging if rejection is high.
+- **Resolved (tested locally):** built a stdlib OpenAI-compatible shim over `HFChatModel`
+  (`common/serve.py`, no vLLM, Colab's torch untouched) and ran CuratorKIT `qa` generation over it
+  with the **0.5B** model on real LEDGAR clauses: **3/3 passed, 0 rejected (~8 s/clause)**,
+  exporting `sft_alpaca.jsonl` with `{instruction,input,output}` — the format AlignTune consumes.
+  So the local generation path works; keep the 1.5B profile as a fallback if the grounding gate
+  (when enabled with a stricter `hallucination_threshold`) rejects too much.
+- **Gotcha:** `export_formats=["corpus"]` warns for `generation_task="qa"` — use `alpaca`/`sharegpt`
+  for QA SFT and `dpo` for preference pairs.
 
 ### P-9 — SafeTune `RefusalDirectionTrainer` has no audit badge · `docs` · 🟡
 - **Found:** `docs/reference/feature-map.md` lists `extract_refusal_direction` +

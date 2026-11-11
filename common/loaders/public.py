@@ -164,6 +164,24 @@ def load_legal_corpus(n: int = 300, seed: int = 1234) -> list[str]:
     return [r.prompt for r in take(recs, n, seed)]
 
 
+def write_corpus_jsonl(path, n: int = 300, seed: int = 1234) -> int:
+    """Write the legal corpus as ``{"id","text"}`` JSONL for CuratorKIT input.
+
+    Returns the number of rows written. (Do not pass ``format=`` to CuratorKIT for
+    this file — that forces an *output* schema and rejects everything; see P-17.)
+    """
+    import json
+    from pathlib import Path
+
+    texts = load_legal_corpus(n=n, seed=seed)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as fh:
+        for i, text in enumerate(texts):
+            fh.write(json.dumps({"id": i, "text": text}) + "\n")
+    return len(texts)
+
+
 def datasets_markdown() -> str:
     """Render the dataset table for docs/datasets.md."""
     head = "| Dataset | Source | License | Used for | Notes |\n|---|---|---|---|---|"
