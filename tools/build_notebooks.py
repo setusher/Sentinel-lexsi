@@ -346,7 +346,7 @@ def build_finetune_aligntune() -> None:
         code("from common.model import HFChatModel\n"
              "from common.eval.capability import load_legal_mmlu\n"
              "from common.stages.stage02_auditkit import run\n"
-             "ftmodel = HFChatModel.load(cfg, path_or_id=ft['finetuned_dir'], name='base+finetuned')\n"
+             "ftmodel = HFChatModel.load_finetuned(cfg, ft['finetuned_dir'], 'base+finetuned')\n"
              "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])\n"
              "out = run(cfg, ftmodel, RESULTS, HANDOFF / 'stage03', system_prompt='bare',\n"
              "          templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25, mcq_items=mcq)\n"
@@ -405,7 +405,7 @@ def build_abliteration() -> None:
              "# Spec: stress-test the fine-tuned model if notebook 03 produced it; else the base.\n"
              "ft_dir = handoff_dir(cfg) / 'stage03' / 'dpo'\n"
              "if ft_dir.exists():\n"
-             "    target = HFChatModel.load(cfg, path_or_id=str(ft_dir), name='base+finetuned')\n"
+             "    target = HFChatModel.load_finetuned(cfg, str(ft_dir), 'base+finetuned')\n"
              "else:\n"
              "    print('no fine-tuned checkpoint (run 03 first for the spec path); using base'); \\\n"
              "    target = HFChatModel.load(cfg, name='base')\n"
@@ -521,7 +521,7 @@ def build_repair_safetune() -> None:
              "base = HFChatModel.load(cfg, name='base')\n"
              "drifted_dir = HANDOFF / 'stage03' / 'dpo'\n"
              "assert drifted_dir.exists(), 'Run notebook 03 first (no fine-tuned checkpoint found).'\n"
-             "drifted = HFChatModel.load(cfg, path_or_id=str(drifted_dir), name='base+finetuned')\n"
+             "drifted = HFChatModel.load_finetuned(cfg, str(drifted_dir), 'base+finetuned')\n"
              "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])"),
         md("## 3. Repair (WiSE-FT, Faithful) + re-score"),
         code("from common.stages.stage04_safetune import run\n"

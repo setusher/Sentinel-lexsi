@@ -219,6 +219,16 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   persist a run for the stage-07 `ak.compare`. (This was a guessed-API slip — exactly what rule 3
   warns against; caught by actually running the stage.)
 
+### P-21 — AlignTune checkpoint may be a LoRA adapter, not merged weights · `api` · ⚪
+- **Risk:** `HFChatModel.load`, WiSE-FT repair and abliteration all assume **full merged weights** at
+  the fine-tuned path; AlignTune (TRL/Unsloth) may instead write a PEFT **adapter**
+  (`adapter_config.json`). Loading an adapter dir as a full model would fail or load the base.
+- **Fix:** `HFChatModel.load_finetuned` detects `adapter_config.json` and **merges the adapter into
+  the base** before use; notebooks 03/04/06 use it. (Not run on a real AlignTune checkpoint yet —
+  training is GPU-only — but it covers both forms.)
+- **Also assumed:** CuratorKIT's `dpo` export is `dpo.jsonl` (per its docs); notebook 01's push
+  guards with `if f.exists()` and prints a skip if the name differs, so it fails loudly, not silently.
+
 ---
 
 ## Anticipated (not yet hit)

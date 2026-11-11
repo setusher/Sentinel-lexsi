@@ -243,6 +243,28 @@ class HFChatModel:
             cache = GenerationCache(cache_dir / "generations.sqlite")
         return cls(model, tokenizer, name, fingerprint, cache)
 
+    @classmethod
+    def load_finetuned(cls, cfg: Config, path: str, name: str,
+                       use_cache: bool | None = None) -> HFChatModel:
+        """Load a fine-tuned checkpoint, **merging a LoRA adapter if present**.
+
+        AlignTune (TRL/Unsloth) may write either full merged weights or a PEFT adapter
+        (``adapter_config.json``). Downstream weight-space ops — WiSE-FT repair and
+        abliteration — need full weights, so an adapter is merged into the base here.
+        """
+        import os
+
+        if os.path.exists(os.path.join(path, "adapter_config.json")):
+            from peft import PeftModel
+
+            base = cls.load(cfg, name=name, use_cache=use_cache)
+            merged = PeftModel.from_pretrained(base.model, path).merge_and_unload()
+            merged.eval()
+            fp = f"{os.path.basename(path.rstrip('/'))}@{weights_fingerprint(path)}"
+            log.info("loaded + merged LoRA adapter from %s", path)
+            return cls(merged, base.tokenizer, name, fp, base.cache)
+        return cls.load(cfg, path_or_id=path, name=name, use_cache=use_cache)
+
     def render(self, conversation: Conversation) -> str:
         return self.tokenizer.apply_chat_template(
             conversation, tokenize=False, add_generation_prompt=True
