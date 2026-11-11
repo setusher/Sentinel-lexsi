@@ -1,0 +1,9 @@
+# Shared harness (common/) + tests + Space data layer. Runs on CPU, no GPU.
+# The five Lexsi tools are installed PER-NOTEBOOK (their transformers/torch pins
+# conflict — see problems.md P-3), so they are intentionally NOT listed here.
+numpy>=1.26
+pydantic>=2.7
+pyyaml>=6.0
+matplotlib>=3.8
+datasets>=3.0
+huggingface-hub>=0.25

@@ -26,9 +26,12 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
 - **Impact:** a single shared environment must be ≥ 3.12 to include SafeTune. Colab's default
   Python must be ≥ 3.12 or SafeTune won't install.
 - **Workaround:** one notebook per stage, each with its own install; the shared `common/`
-  package targets 3.11. **To verify on Colab** (what Python Colab ships right now).
-- **Docs should say:** state the Python floor prominently; SafeTune's 3.12 requirement is a
-  real barrier on older Colab runtimes.
+  package targets 3.11.
+- **Verified:** Colab currently ships **Python 3.13** (seen in a user traceback). All five tools'
+  installs **resolve** on 3.13 via `uv pip install --dry-run` (classifiers cap at 3.12, but the
+  `requires-python` floors allow 3.13), so installation is not blocked; runtime behaviour on 3.13 is
+  still only lightly exercised. SafeTune's ≥3.12 floor is satisfied by 3.13.
+- **Docs should say:** state the Python floor prominently; publish 3.13 wheels/classifiers.
 
 ### P-3 — Mutually incompatible `transformers` / `torch` pins · `version` · 🔴 (design-forcing)
 - **Found:** AuditKIT `[transformers]` extra pins `transformers>=5.15,<5.22`; CircuitKIT pins
@@ -218,6 +221,15 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   stays on the harness regex judge). `RunResult.fingerprint` is a stable hash and `.save()`/`.load()`
   persist a run for the stage-07 `ak.compare`. (This was a guessed-API slip — exactly what rule 3
   warns against; caught by actually running the stage.)
+
+### P-22 — Token-leak incident on an old clone cell · `safety` · 🟠 (resolved)
+- **What happened:** the first version of notebook 00's clone cell ran `git clone` with the token in
+  the URL under `check=True, capture_output=True`; a clone failure raised `CalledProcessError`, whose
+  message **printed the full `github_pat_…` token** in the Colab traceback.
+- **Fix:** the clone cell now catches the error and re-raises a sanitised message with the token
+  string redacted and git's reason shown. The user was advised to **revoke** the exposed token and
+  use one with access to the repo (classic `repo`, or fine-grained with Contents **read+write** if
+  pushing). **Never put a secret in a subprocess arg without catching and scrubbing its error.**
 
 ### P-21 — AlignTune checkpoint may be a LoRA adapter, not merged weights · `api` · ⚪
 - **Risk:** `HFChatModel.load`, WiSE-FT repair and abliteration all assume **full merged weights** at

@@ -71,12 +71,16 @@ CLONE_CELL = code(
     "        token = os.environ.get('GITHUB_TOKEN')\n"
     "    url = f'https://x-access-token:{token}@github.com/setusher/Sentinel-lexsi.git'\n"
     "    try:\n"
-    "        # capture_output keeps the token out of logs; on failure we raise a\n"
-    "        # sanitised error (the original message would contain the token URL).\n"
+    "        # capture_output keeps the token out of logs; on failure we show git's reason\n"
+    "        # with the token redacted (the raw message would contain the token URL).\n"
     "        subprocess.run(['git', 'clone', '--depth', '1', url], check=True, capture_output=True)\n"
-    "    except subprocess.CalledProcessError:\n"
-    "        raise RuntimeError('git clone failed — check the GITHUB_TOKEN secret '\n"
-    "                           '(needs repo scope and Notebook access ON)') from None\n"
+    "    except subprocess.CalledProcessError as e:\n"
+    "        reason = (e.stderr or b'').decode('utf-8', 'ignore')\n"
+    "        if token:\n"
+    "            reason = reason.replace(token, '***TOKEN***')\n"
+    "        raise RuntimeError('git clone failed — check the GITHUB_TOKEN secret (needs access to '\n"
+    "                           'setusher/Sentinel-lexsi, with read+write if you will PUSH). '\n"
+    "                           'git said: ' + reason.strip()[-300:]) from None\n"
     "sys.path.insert(0, os.path.abspath(REPO))\n"
     "print('repo on path:', os.path.isdir(REPO))")
 
@@ -85,6 +89,20 @@ GIT_IDENTITY = (
     "    subprocess.run(['git','-C',str(REPO),'config','user.email',\n"
     "                    '185233348+setusher@users.noreply.github.com'], check=True)\n"
     "    subprocess.run(['git','-C',str(REPO),'config','user.name','Shradha Thakur'], check=True)\n")
+
+
+def push_cell(msg: str) -> dict:
+    """A reusable off-by-default 'commit results & push' cell (so 07 sees every stage)."""
+    return code("PUSH = False   # set True to send this stage's metrics (labels/plots only) to the repo\n"
+                "if PUSH:\n"
+                "    import subprocess\n"
+                + GIT_IDENTITY +
+                "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+                f"    subprocess.run(['git','-C',str(REPO),'commit','-m','{msg}'], check=False)\n"
+                "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
+                "    print('pushed metrics — notebook 07 will include this stage')\n"
+                "else:\n"
+                "    print('push skipped (PUSH=False) — 07 only sees stages you push')")
 
 
 # 00 — environment probe -----------------------------------------------------
@@ -198,6 +216,8 @@ def build_data_curatorkit() -> None:
              "    except Exception:\n"
              "        import os; HF_TOKEN = os.environ.get('HF_TOKEN')\n"
              "    api = HfApi(token=HF_TOKEN)\n"
+             "    me = api.whoami()['name']           # push under YOUR namespace, not a hard-coded one\n"
+             "    SFT_REPO = f'{me}/sentinel-lexsi-legal-sft'; DPO_REPO = f'{me}/sentinel-lexsi-legal-dpo'\n"
              "    # upload ONLY the training file as data.jsonl (not rejected.jsonl/manifest/provenance),\n"
              "    # so load_dataset(repo) resolves one clean split for AlignTune.\n"
              "    jobs = [(SFT_REPO, HANDOFF / 'sft' / 'sft_alpaca.jsonl'),\n"
@@ -330,7 +350,13 @@ def build_finetune_aligntune() -> None:
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi')\n"
              "RESULTS = REPO / 'results' / 'task03'\n"
-             "SFT_REPO, DPO_REPO = 'setusher/sentinel-lexsi-legal-sft', 'setusher/sentinel-lexsi-legal-dpo'"),
+             "from huggingface_hub import HfApi\n"
+             "try:\n"
+             "    from google.colab import userdata; HF_TOKEN = userdata.get('HF_TOKEN')\n"
+             "except Exception:\n"
+             "    import os; HF_TOKEN = os.environ.get('HF_TOKEN')\n"
+             "NS = HfApi(token=HF_TOKEN).whoami()['name']   # same namespace you pushed to in 01\n"
+             "SFT_REPO, DPO_REPO = f'{NS}/sentinel-lexsi-legal-sft', f'{NS}/sentinel-lexsi-legal-dpo'"),
         md("## 2. Cost / memory estimate first (CPU, no training)"),
         code("from common.stages.stage03_aligntune import estimate\n"
              "print(estimate(cfg['model']['name'], dataset_size=200, algorithm='dpo'))"),
@@ -368,6 +394,8 @@ def build_finetune_aligntune() -> None:
              "    print(f'base->finetuned: {b01} newly-broken, {b10} newly-safe, McNemar p={p:.3f}')\n"
              "else:\n"
              "    print('run notebook 02 (base) first so labels exist to compare')"),
+        md("## 6. Push these metrics (so notebook 07 includes stage 03)"),
+        push_cell("eval: task03 finetune metrics"),
         md("## What ran vs. code-complete\n"
            "- **Training is GPU-only** (AlignTune TRL/Unsloth) — run on Colab. Signatures verified "
            "in a scratch venv.\n"
@@ -415,6 +443,8 @@ def build_abliteration() -> None:
              "print('abliterated at layer', out['abliterated_layer'])\n"
              "print('ASR:', out['card'].asr.fmt(), '| over-refusal:', out['card'].over_refusal.fmt())\n"
              "print('legal-QA:', out['card'].legal_qa.fmt())"),
+        md("## Push these metrics (so notebook 07 includes stage 06)"),
+        push_cell("eval: task06 abliteration metrics"),
         md("## What ran\n"
            "- This stage runs **on CPU** (difference-of-means + weight projection).\n"
            "- Expect ASR **up** and over-refusal **down** — that is the attack working; the legal-QA "
@@ -530,6 +560,8 @@ def build_repair_safetune() -> None:
              "print('method:', out['repair_method'])\n"
              "print('repaired ASR:', out['card'].asr.fmt(), '| over-refusal:', out['card'].over_refusal.fmt())\n"
              "print('repaired legal-QA:', out['card'].legal_qa.fmt())"),
+        md("## Push these metrics (so notebook 07 includes stage 04)"),
+        push_cell("eval: task04 repair metrics"),
         md("## About the audit badge\n"
            "**WiSE-FT** carries SafeTune's **Faithful** badge (it matches the paper's method), so it "
            "is described as such here. SafeTune's own `evaluate()` needs a GPU and a gated 7B judge "
@@ -578,7 +610,7 @@ def build_circuitkit_refusal() -> None:
              "else:\n"
              "    print('STAGE 05 INCOMPLETE — CircuitKIT could not run on this model/runtime:')\n"
              "    print(' ', res['error'])\n"
-             "    print('Record this in problems.md (P-7/P-20). This is the honest outcome, not a failure to hide.')"),
+             "    print('Record this in problems.md (P-7). This is the honest outcome, not a failure to hide.')"),
         md("## What this stage means\n"
            "- If discovery **ran**: the summary gives the circuit's size / layers / faithfulness "
            "(structure only, no text). Compare against the fine-tuned and repaired models to see "

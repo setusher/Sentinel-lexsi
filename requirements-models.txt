@@ -1,0 +1,6 @@
+# Add-on for running the model locally (abliteration/scoring on CPU or GPU).
+# On Colab, torch is preinstalled — do NOT reinstall it.
+-r requirements.txt
+torch>=2.4
+transformers>=4.46,<6
+accelerate>=1.0

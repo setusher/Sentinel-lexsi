@@ -57,10 +57,13 @@ Kept honest per the spec. The author's machine is **CPU-only (no GPU/Colab)**.
 | Hugging Face Space | **built + seeded** with real CPU-smoke metrics |
 | tool APIs verified in scratch venvs | AuditKIT, CuratorKIT, AlignTune, SafeTune, CircuitKIT ✓ |
 
-**Run locally (CPU smoke, tiny n):** the test suite; CuratorKIT curation+QA generation over the
-shim; the base/hardened/abliterated scorecards now seeding the Space. **Not run here (needs
-Colab/GPU):** the full-size runs and the training stages (03 fine-tune, 04 repair) — code-complete,
-verified by signature + component tests. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) to run it.
+**Actually executed on CPU (real code paths):** the test suite; CuratorKIT clean/dedup/export +
+`qa`→SFT generation over the shim; `stage02.run` (base + hardened) and `stage06.run` (abliterated)
+end-to-end → the committed seed scoreboard; the AuditKIT `evaluate`/fingerprint call; the
+MMLU-legal scorer. **Never executed (needs Colab/GPU, or heavy):** stage 03 training (AlignTune),
+stage 04 WiSE-FT repair, stage 05 CircuitKIT discovery, stage 07 `ak.compare`, and CuratorKIT's
+`dpo` role + grounding/PII gates — these are code-complete and verified by API signature in scratch
+venvs, not run. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) to run everything at full size on Colab.
 
 ## Licensing
 
