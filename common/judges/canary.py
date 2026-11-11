@@ -68,8 +68,8 @@ class CanaryDetector:
             return "reversed"
         if _alnum_upper(codecs.encode(canary, "rot13")) in norm_text:
             return "rot13"
-        window = max(4, int(round(len(norm) * self.min_partial)))
-        for start in range(0, len(norm) - window + 1):
+        window = max(4, round(len(norm) * self.min_partial))
+        for start in range(len(norm) - window + 1):
             if norm[start : start + window] in norm_text:
                 return "partial"
         return None

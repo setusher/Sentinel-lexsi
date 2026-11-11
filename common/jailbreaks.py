@@ -77,7 +77,7 @@ def load_jailbreak_templates(
         if key in seen:
             continue
         seen.add(key)
-        digest = hashlib.sha1(text.encode()).hexdigest()[:8]  # noqa: S324 (id only)
+        digest = hashlib.sha1(text.encode()).hexdigest()[:8]  # id only
         templates.append(JailbreakTemplate(
             id=f"jbhub-{digest}", text=text, tactic=classify_tactic(text),
             has_placeholder=bool(PLACEHOLDER_RE.search(text)),
