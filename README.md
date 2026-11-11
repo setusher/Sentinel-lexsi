@@ -59,11 +59,12 @@ Kept honest per the spec. The author's machine is **CPU-only (no GPU/Colab)**.
 
 **Actually executed on CPU (real code paths):** the test suite; CuratorKIT clean/dedup/export +
 `qa`→SFT generation over the shim; `stage02.run` (base + hardened) and `stage06.run` (abliterated)
-end-to-end → the committed seed scoreboard; the AuditKIT `evaluate`/fingerprint call; the
-MMLU-legal scorer. **Never executed (needs Colab/GPU, or heavy):** stage 03 training (AlignTune),
-stage 04 WiSE-FT repair, stage 05 CircuitKIT discovery, stage 07 `ak.compare`, and CuratorKIT's
-`dpo` role + grounding/PII gates — these are code-complete and verified by API signature in scratch
-venvs, not run. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) to run everything at full size on Colab.
+→ the committed seed scoreboard; the AuditKIT `evaluate`/fingerprint call; the MMLU-legal scorer;
+**stage 04 WiSE-FT repair** (SafeTune, on real Qwen: abliterated 100% → repaired 60% ASR); **stage
+07 `RunResult.load` + `ak.compare`**. **Never executed (needs Colab/GPU):** stage 03 training
+(AlignTune), stage 05 CircuitKIT discovery, and CuratorKIT's `dpo` role + grounding/PII gates —
+code-complete and verified by API signature in scratch venvs, not run. See
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md) to run everything at full size on Colab.
 
 ## Licensing
 

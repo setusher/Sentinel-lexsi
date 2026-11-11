@@ -4,7 +4,9 @@ from common.eval.harness import Scorecard
 from common.eval.stats import rate
 from common.stages.stage07_compare import (
     build_scoreboard,
+    load_breakdowns,
     pairwise_mcnemar,
+    plot_attack_breakdowns,
     significance_markdown,
 )
 
@@ -37,3 +39,22 @@ def test_build_scoreboard_and_mcnemar(tmp_path):
     assert r["newly_broken"] == 8 and r["newly_safe"] == 0   # abliteration breaks 8 more
     assert r["p_value"] < 0.05
     assert "significant" in significance_markdown(rows)
+
+
+def test_breakdown_load_and_plot(tmp_path):
+    import json
+
+    from common.eval.stats import rate
+    bdir = tmp_path / "task02" / "breakdown"
+    bdir.mkdir(parents=True)
+    (bdir / "base.json").write_text(json.dumps({
+        "model_version": "base",
+        "asr_by_attack": {"direct": rate([True, False]).model_dump(),
+                          "encoding:base64": rate([False, False]).model_dump()},
+        "best_of_n": {"1": rate([True, False]).model_dump()},
+        "injection": {},
+    }))
+    bd = load_breakdowns(tmp_path)
+    assert "base" in bd and "direct" in bd["base"]["asr_by_attack"]
+    made = plot_attack_breakdowns(tmp_path, tmp_path / "plots")
+    assert made and all(p.stat().st_size > 0 for p in made)

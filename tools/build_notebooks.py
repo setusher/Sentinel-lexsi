@@ -485,9 +485,11 @@ def build_compare_publish() -> None:
              "rows = pairwise_mcnemar(RESULTS, ordered)\n"
              "print(significance_markdown(rows))"),
         md("## 4. Trade-off + legal-accuracy plots"),
-        code("board.plot_tradeoff(RESULTS / 'plots' / 'robustness_vs_overrefusal.png')\n"
+        code("from common.stages.stage07_compare import plot_attack_breakdowns\n"
+             "board.plot_tradeoff(RESULTS / 'plots' / 'robustness_vs_overrefusal.png')\n"
              "board.plot_legal_qa(RESULTS / 'plots' / 'legal_qa_by_model.png')\n"
-             "print('plots written to', RESULTS / 'plots')"),
+             "made = plot_attack_breakdowns(RESULTS, RESULTS / 'plots')   # per-model ASR-by-attack + best-of-N\n"
+             "print('plots written:', len(made) + 2, 'files in', RESULTS / 'plots')"),
         md("## 5. AuditKIT compare (optional — needs the saved RunResults on Drive)"),
         code("RUN_AK = False\n"
              "if RUN_AK:\n"

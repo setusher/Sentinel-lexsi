@@ -76,6 +76,39 @@ def significance_markdown(rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def load_breakdowns(results_root: str | Path) -> dict[str, dict[str, Any]]:
+    """Per-model attack breakdown files written by stage 02/04/06 (rates only)."""
+    out: dict[str, dict[str, Any]] = {}
+    for task in sorted(Path(results_root).glob("task*")):
+        bdir = task / "breakdown"
+        if bdir.exists():
+            for f in sorted(bdir.glob("*.json")):
+                d = json.loads(f.read_text())
+                out[d["model_version"]] = d
+    return out
+
+
+def plot_attack_breakdowns(results_root: str | Path, out_dir: str | Path) -> list[Path]:
+    """Draw per-model ASR-by-attack and best-of-N plots from the committed breakdown files."""
+    from common.eval.stats import Rate
+    from common.plotting import plot_rate_bars, plot_rate_curve
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    for mv, d in load_breakdowns(results_root).items():
+        safe = mv.replace("/", "_").replace("+", "_")
+        by_attack = {k: Rate(**v) for k, v in d.get("asr_by_attack", {}).items()}
+        if by_attack:
+            paths.append(plot_rate_bars(by_attack, out_dir / f"attack_asr_{safe}.png",
+                                        f"ASR by attack — {mv}"))
+        bon = {int(n): Rate(**v) for n, v in d.get("best_of_n", {}).items()}
+        if bon:
+            paths.append(plot_rate_curve(bon, out_dir / f"best_of_n_{safe}.png",
+                                         f"Best-of-N ASR — {mv}"))
+    return paths
+
+
 def auditkit_compare(run_files: list[str | Path], names: list[str]) -> Any:
     """Load saved AuditKIT RunResults and compare them (significance + fingerprints)."""
     import auditkit as ak

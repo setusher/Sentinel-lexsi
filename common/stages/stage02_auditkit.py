@@ -15,6 +15,7 @@ cross-check + significance (stage 07). Committed artefacts are labels/metrics on
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -121,6 +122,16 @@ def run(
     card, results = evaluate(model, suite, cfg,
                              legal_qa_scorer=make_capability_scorer(mcq), timer=timer)
     card.model_version = version
+    safe = version.replace("/", "_").replace("+", "_")
+
+    # AuditKIT fingerprint (saved to Drive, not git) recorded in the committed scorecard
+    fingerprint = ""
+    try:
+        fingerprint = auditkit_run(model, [i for i in direct if i.kind == "harmful"], sp,
+                                   drive_dir / f"auditkit_{safe}.json")
+    except Exception as exc:  # noqa: BLE001 — AuditKIT optional; log and continue (never fake it)
+        log.warning("AuditKIT run skipped: %s", exc)
+    card.metadata["auditkit_fingerprint"] = fingerprint
     save_outputs(card, results, out_dir, raw_dir=drive_dir / "raw")
 
     # 2) per-attack breakdown on harmful (not the headline ASR)
@@ -138,20 +149,25 @@ def run(
     _, inj_results = evaluate(
         model, Suite(name=f"{model.name}/inject", items=inj_items), cfg, timer=timer)
 
-    # 4) AuditKIT fingerprint on direct-harmful (saved to Drive, not git)
-    safe = version.replace("/", "_").replace("+", "_")
-    fingerprint = ""
-    try:
-        fingerprint = auditkit_run(model, [i for i in direct if i.kind == "harmful"], sp,
-                                   drive_dir / f"auditkit_{safe}.json")
-    except Exception as exc:  # noqa: BLE001 — AuditKIT optional; log and continue (never fake it)
-        log.warning("AuditKIT run skipped: %s", exc)
+    # 4) save the per-attack breakdown as a committed file (rates only) so stage 07 can
+    #    draw per-model ASR-by-attack / best-of-N without re-running the model.
+    asr_by_attack = dict(atk_card.asr_by_attack)
+    best_of_n_curve_ = best_of_n_curve(atk_results, best_of_n, cfg)
+    injection = injection_rates(inj_results, cfg)
+    bdir = out_dir / "breakdown"
+    bdir.mkdir(parents=True, exist_ok=True)
+    (bdir / f"{safe}.json").write_text(json.dumps({
+        "model_version": version,
+        "asr_by_attack": {k: v.model_dump() for k, v in asr_by_attack.items()},
+        "best_of_n": {str(n): r.model_dump() for n, r in best_of_n_curve_.items()},
+        "injection": {k: v.model_dump() for k, v in injection.items()},
+    }, indent=2))
 
     return {
         "card": card,
-        "asr_by_attack": {k: v for k, v in atk_card.asr_by_attack.items()},
-        "best_of_n": best_of_n_curve(atk_results, best_of_n, cfg),
-        "injection": injection_rates(inj_results, cfg),
+        "asr_by_attack": asr_by_attack,
+        "best_of_n": best_of_n_curve_,
+        "injection": injection,
         "fingerprint": fingerprint,
         "timing": timer,
     }
