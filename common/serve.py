@@ -79,9 +79,24 @@ def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
 
 
 def serve_in_thread(chat: ChatModel, gen: GenerationConfig | None = None,
-                    host: str = "127.0.0.1", port: int = 8000) -> ThreadingHTTPServer:
-    """Start the shim in a daemon thread and return the server (call ``.shutdown()``)."""
-    server = ThreadingHTTPServer((host, port), _make_handler(chat, gen))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    log.info("serving %s at http://%s:%d/v1", getattr(chat, "name", "model"), host, port)
-    return server
+                    host: str = "127.0.0.1", port: int = 8000,
+                    max_tries: int = 20) -> ThreadingHTTPServer:
+    """Start the shim in a daemon thread and return the server (call ``.shutdown()``).
+
+    If ``port`` is busy (e.g. a previous server from an interrupted cell is still
+    holding it), the next free port is used — so re-running the serve cell never
+    crashes with ``Address already in use``. Read the chosen port from
+    ``server.server_address[1]`` to build the API base URL.
+    """
+    handler = _make_handler(chat, gen)
+    last_err: OSError | None = None
+    for candidate in range(port, port + max_tries):
+        try:
+            server = ThreadingHTTPServer((host, candidate), handler)
+        except OSError as exc:  # port in use — try the next one
+            last_err = exc
+            continue
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        log.info("serving %s at http://%s:%d/v1", getattr(chat, "name", "model"), host, candidate)
+        return server
+    raise last_err if last_err else OSError("no free port")

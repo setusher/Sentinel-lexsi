@@ -195,7 +195,8 @@ def build_data_curatorkit() -> None:
              "from common.serve import serve_in_thread\n"
              "chat = HFChatModel.load(cfg, name='base')\n"
              "server = serve_in_thread(chat, GenerationConfig(max_new_tokens=256), port=8000)\n"
-             "API_BASE = 'http://127.0.0.1:8000/v1'"),
+             "API_BASE = f'http://127.0.0.1:{server.server_address[1]}/v1'   # actual port (auto-picks a free one)\n"
+             "print('serving at', API_BASE)"),
         md("## 4. Curate → SFT (Q&A) and DPO (preference) files"),
         code("import os, logging\n"
              "os.environ['LITELLM_LOG'] = 'ERROR'\n"
