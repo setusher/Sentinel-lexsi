@@ -92,6 +92,13 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   `RefusalDirectionModel` + orthogonalize/restore as **Faithful**, but there is **no row for
   `RefusalDirectionTrainer`** (the class the runner example uses), so its audit status is
   unstated. `apply_resta` (the Recover method `ReStaTrainer` wraps) **is** Faithful.
+- **Resolved (SafeTune 0.1.16 inspected):** verified the real API. For **Recover**, the clean
+  Faithful fit is `recover.apply_wise_ft(model, aligned, alpha=0.5)` — WiSE-FT weight interpolation,
+  needs only the drifted + base checkpoints (so stage 04 uses it, avoiding `apply_resta`, which
+  requires a separate *unaligned* `base` plus `aligned` we don't have). For **Steer**,
+  `steer.extract_refusal_direction(model, tok, harmful, harmless) -> (dir, layer, per-layer)` and
+  `steer.RefusalDirectionModel(model, dir, mode=, strength=, layers=)` are Faithful. SafeTune's
+  `evaluate()` still needs a gated 7B judge (P-6), so the comparable number uses the harness judge.
 - **Plan:** for the Steer path use the Faithful `extract_refusal_direction` API (as in
   `examples/quickstart/quickstart.py`), not the unbadged trainer; for Recover use `apply_resta`.
   Only describe Faithful methods as the paper's method.

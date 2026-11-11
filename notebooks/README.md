@@ -17,7 +17,7 @@ python tools/build_notebooks.py
 | `01_data_curatorkit.ipynb` | CuratorKIT | **built** · clean+dedup+gates, QA/DPO gen via shim, HF push (off) |
 | `02_baseline_auditkit.ipynb` | AuditKIT | **built** · attack suite, ASR/over-refusal/capability, fingerprint |
 | `03_finetune_aligntune.ipynb` | AlignTune | **built** · SFT/DPO (GPU), drift re-measure + McNemar |
-| `04_repair_safetune.ipynb` | SafeTune | _planned_ |
+| `04_repair_safetune.ipynb` | SafeTune | **built** · WiSE-FT repair (Faithful) + re-score |
 | `05_circuitkit_refusal.ipynb` | CircuitKIT | _planned_ |
 | `06_abliteration_stress_test.ipynb` | (ported) | **built** · CPU; refusal-direction removal + re-score |
 | `07_compare_and_publish.ipynb` | AuditKIT | **built** · scoreboard, McNemar, plots, AuditKIT compare |

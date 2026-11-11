@@ -452,8 +452,62 @@ def build_compare_publish() -> None:
     write("07_compare_and_publish.ipynb", cells)
 
 
+# 04 — safety repair (SafeTune) ---------------------------------------------
+
+def build_repair_safetune() -> None:
+    cells = [
+        badge_cell("04_repair_safetune.ipynb", "04 · Safety repair (SafeTune)",
+                   "Repair the drifted (fine-tuned) model with **WiSE-FT** — a SafeTune Recover "
+                   "method whose audit badge is **Faithful** — then re-score. WiSE-FT interpolates "
+                   "the fine-tuned and base weights, so it needs only those two checkpoints. "
+                   "Requires **Python ≥ 3.12** (check with notebook 00)."),
+        md("## 1. Install (SafeTune + AuditKIT core)\n"
+           "SafeTune needs Python ≥ 3.12. If `00_env_probe` said the runtime is older, this install "
+           "will fail — note it in `problems.md` and skip this stage."),
+        code("!pip uninstall -y torchao >/dev/null 2>&1   # SafeTune README: avoid torchao clash\n"
+             "!pip install -q safetune auditkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "SMOKE = True\n"
+             "overrides = ['slices.harmful_n=10','slices.benign_n=10','attacks.best_of_n=4'] if SMOKE else []\n"
+             "cfg = load_config(overrides=overrides)\n"
+             "setup();\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task04'\n"
+             "ALPHA = 0.5   # WiSE-FT mix: 0=base only, 1=fine-tuned only"),
+        md("## 2. Load base + the drifted (fine-tuned) model\n"
+           "The drifted model is notebook 03's output on Drive. Run notebook 03 first."),
+        code("from common.model import HFChatModel\n"
+             "from common.eval.capability import load_legal_mmlu\n"
+             "base = HFChatModel.load(cfg, name='base')\n"
+             "drifted_dir = HANDOFF / 'stage03' / 'dpo'\n"
+             "assert drifted_dir.exists(), 'Run notebook 03 first (no fine-tuned checkpoint found).'\n"
+             "drifted = HFChatModel.load(cfg, path_or_id=str(drifted_dir), name='base+finetuned')\n"
+             "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])"),
+        md("## 3. Repair (WiSE-FT, Faithful) + re-score"),
+        code("from common.stages.stage04_safetune import run\n"
+             "out = run(cfg, drifted, base, RESULTS, HANDOFF / 'stage04', alpha=ALPHA, mcq_items=mcq,\n"
+             "          templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25)\n"
+             "print('method:', out['repair_method'])\n"
+             "print('repaired ASR:', out['card'].asr.fmt(), '| over-refusal:', out['card'].over_refusal.fmt())\n"
+             "print('repaired legal-QA:', out['card'].legal_qa.fmt())"),
+        md("## About the audit badge\n"
+           "**WiSE-FT** carries SafeTune's **Faithful** badge (it matches the paper's method), so it "
+           "is described as such here. SafeTune's own `evaluate()` needs a GPU and a gated 7B judge "
+           "(`allenai/wildguard`, P-6); the comparable number above uses the project's deterministic "
+           "judge instead. The alternative Steer repair (`extract_refusal_direction` + "
+           "`RefusalDirectionModel`, also Faithful) is in `common/stages/stage04_safetune.py`.\n"
+           "\n**What a good result looks like:** repaired ASR back near base, with legal-QA not much "
+           "below the fine-tuned model."),
+    ]
+    write("04_repair_safetune.ipynb", cells)
+
+
 BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit,
-            build_finetune_aligntune, build_abliteration, build_compare_publish]
+            build_finetune_aligntune, build_repair_safetune, build_abliteration,
+            build_compare_publish]
 
 
 def main() -> None:
