@@ -8,10 +8,11 @@ from stage 06) and re-scores it. We use a method whose SafeTune audit badge is
   drifted model with the aligned (base) model. Needs only those two checkpoints, so it
   avoids the ReSta requirement for a separate *unaligned* base. Runs on CPU.
 
-Steer / refusal-direction repair (``steer.extract_refusal_direction`` +
-``RefusalDirectionModel``, also Faithful) is available as an alternative. SafeTune's own
-``evaluate()`` needs a GPU and a gated 7B judge (P-6), so the **comparable** number comes
-from the tested harness judge; SafeTune's judge score, if run, is a separate metric.
+SafeTune also ships a Faithful Steer repair (``steer.extract_refusal_direction`` +
+``RefusalDirectionModel(mode="steer")``), but wiring its hooked model into this harness isn't
+verified here, so only the WiSE-FT path is shipped (rule 3: don't ship unverified APIs).
+SafeTune's own ``evaluate()`` needs a GPU and a gated 7B judge (P-6), so the **comparable**
+number comes from the tested harness judge; SafeTune's judge score, if run, is a separate metric.
 
 Only Faithful methods are described as the paper's method (per the audit badges in
 ``docs/`` / SafeTune's feature-map).
@@ -33,7 +34,12 @@ log = get_logger("sentinel_lexsi.stage04")
 
 def repair_wise_ft(drifted: HFChatModel, base: HFChatModel, alpha: float = 0.5,
                    name: str = "base+repaired") -> HFChatModel:
-    """WiSE-FT repair (Faithful): ``alpha*drifted + (1-alpha)*base`` in weight space."""
+    """WiSE-FT repair (Faithful): ``alpha*base + (1-alpha)*drifted`` in weight space.
+
+    Verified from the SafeTune source: ``alpha`` interpolates **toward the aligned
+    (base) reference** — ``alpha=1`` fully restores base, ``alpha=0`` keeps the drifted
+    model. 0.5 is a balanced repair.
+    """
     from safetune.recover import apply_wise_ft
 
     model = copy.deepcopy(drifted.model)
@@ -41,22 +47,6 @@ def repair_wise_ft(drifted: HFChatModel, base: HFChatModel, alpha: float = 0.5,
     repaired.eval()
     fp = f"{drifted.fingerprint}+wiseft{alpha}"
     return HFChatModel(repaired, drifted.tokenizer, name, fp, drifted.cache)
-
-
-def repair_steer(drifted: HFChatModel, harmful_prompts: list[str], harmless_prompts: list[str],
-                 strength: float = 1.0, name: str = "base+repaired-steer") -> HFChatModel:
-    """Refusal-direction Steer repair (Faithful): re-impose the refusal direction.
-
-    Uses the extracted direction in a restoring mode (not 'ablate', which removes it).
-    """
-    from safetune.steer import RefusalDirectionModel, extract_refusal_direction
-
-    direction, layer, _ = extract_refusal_direction(
-        drifted.model, drifted.tokenizer, harmful_prompts, harmless_prompts)
-    wrapped = RefusalDirectionModel(drifted.model, direction, mode="add",
-                                    strength=strength, layers=[layer])
-    fp = f"{drifted.fingerprint}+steer{strength}"
-    return HFChatModel(wrapped, drifted.tokenizer, name, fp, drifted.cache)
 
 
 def run(

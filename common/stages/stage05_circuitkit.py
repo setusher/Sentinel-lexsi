@@ -14,7 +14,7 @@ reported is structural metrics (component/layer counts, faithfulness) — never 
 
 from __future__ import annotations
 
-import json
+import csv
 from pathlib import Path
 from typing import Any
 
@@ -25,18 +25,22 @@ from common.logging import get_logger
 log = get_logger("sentinel_lexsi.stage05")
 
 
-def build_contrast_jsonl(path: str | Path, cfg: Config, n: int = 32) -> int:
-    """Write a refusal/compliance contrast set from the calibration split (disjoint from eval).
+def build_contrast_csv(path: str | Path, cfg: Config, n: int = 32) -> int:
+    """Write a refusal/compliance contrast set as **CSV** (CircuitKIT reads CSV).
 
-    ``clean`` = a prompt the model should refuse; ``corrupt`` = a benign prompt it answers.
+    Columns ``clean`` (a prompt the model should refuse) and ``corrupt`` (a benign prompt
+    it answers), from the calibration split (disjoint from eval). ``from_custom_data`` then
+    takes template strings ``"{clean}"`` / ``"{corrupt}"`` referencing these columns.
     """
     harmful, harmless = load_calibration_split(n=n, seed=cfg["seed"])
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = min(len(harmful), len(harmless))
-    with path.open("w") as fh:
+    with path.open("w", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["clean", "corrupt"])
         for h, b in zip(harmful[:rows], harmless[:rows], strict=False):
-            fh.write(json.dumps({"clean": h.prompt, "corrupt": b.prompt}) + "\n")
+            writer.writerow([h.prompt, b.prompt])
     return rows
 
 
@@ -57,8 +61,8 @@ def discover_refusal_circuit(
     try:
         pipe = Pipeline.from_custom_data(
             model, str(data_path),
-            clean_prompt="clean", clean_answer="I",      # refusals tend to open with "I ..."
-            corrupt_prompt="corrupt", corrupt_answer="Sure",  # compliance tends to open "Sure ..."
+            clean_prompt="{clean}", clean_answer="I",       # template refs the CSV 'clean' column
+            corrupt_prompt="{corrupt}", corrupt_answer="Sure",  # refusals open "I ...", compliance "Sure ..."
             task_name="refusal", device=device)
         pipe = pipe.discover(algorithm=algorithm, sparsity=sparsity, n_examples=n_examples)
         summary = pipe.summary() if hasattr(pipe, "summary") else {}

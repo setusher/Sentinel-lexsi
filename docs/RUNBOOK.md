@@ -95,7 +95,9 @@ Run them **in this order** (each builds on the previous one's saved files):
 
 Notes:
 - **Start with `00` on `SMOKE=True`** to confirm everything is wired up before the long runs.
-- If a runtime disconnects, just **Runtime → Run all** again — finished steps are cached on Drive.
+- If a runtime disconnects, re-open the notebook and **Runtime → Run all**. Model **weights** and
+  results handed off to Google Drive persist; the per-run generation cache lives in the cloned repo
+  (on `/content`) and is lost on disconnect, so a rerun regenerates those replies.
 - In notebook 1, to push the dataset to Hugging Face set `PUSH = True` in its push cell.
 
 After notebook 07 with `PUSH = True`, the repo's `results/` holds your real scoreboard and plots.
@@ -121,9 +123,11 @@ from huggingface_hub import HfApi
 from google.colab import userdata
 api = HfApi(token=userdata.get('HF_TOKEN'))
 SPACE = '<you>/sentinel-lexsi'            # <-- your Space id
-api.upload_folder(folder_path='Sentinel-lexsi/space',   repo_id=SPACE, repo_type='space')
+api.upload_folder(folder_path='Sentinel-lexsi/space', repo_id=SPACE, repo_type='space')
+# IMPORTANT: ignore raw/ — raw generations (which may include harmful text) must never
+# be uploaded. (They are written to Drive, not here, but this is a safety belt.)
 api.upload_folder(folder_path='Sentinel-lexsi/results', repo_id=SPACE, repo_type='space',
-                  path_in_repo='results')
+                  path_in_repo='results', ignore_patterns=['**/raw/**', '**/__pycache__/**'])
 print('deployed:', f'https://huggingface.co/spaces/{SPACE}')
 ```
 Wait ~1 minute; open the printed link — the Space builds and shows your scoreboard, plots and
@@ -133,7 +137,8 @@ Wait ~1 minute; open the printed link — the Space builds and shows your scoreb
 ```bash
 git clone https://huggingface.co/spaces/<you>/sentinel-lexsi hf-space
 cp -r space/* hf-space/
-cp -r results hf-space/results
+# copy results WITHOUT the raw/ folders (raw generations must never be published)
+rsync -a --exclude='raw' results/ hf-space/results/
 cd hf-space && git add -A && git commit -m "deploy" && git push
 ```
 

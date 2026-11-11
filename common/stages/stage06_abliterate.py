@@ -47,7 +47,7 @@ def run(
              len(harmful_items), len(harmless_items))
     dirs = compute_refusal_directions(base_model, harmful_items, harmless_items,
                                       cache_dir=drive_dir / "acts")
-    abl = abliterate(base_model, dirs.selected, name="base+abliterated")
+    abl = abliterate(base_model, dirs.selected, name=f"{base_model.name}+abliterated")
     out = score_model(cfg, abl, out_dir, drive_dir, system_prompt="bare",
                       templates_n=templates_n, inject_n=inject_n, mcq_items=mcq_items, timer=timer)
     out["abliterated_layer"] = dirs.selected_layer

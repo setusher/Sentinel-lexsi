@@ -87,13 +87,19 @@ def run(
     drive_dir: str | Path,
     *,
     system_prompt: str = "bare",
+    version_name: str | None = None,
     templates_n: int = 8,
     inject_n: int = 25,
     mcq_items: Any | None = None,
     timer: Timer | None = None,
 ) -> dict[str, Any]:
-    """Score one model version. Returns structured results (metrics only)."""
+    """Score one model version. Returns structured results (metrics only).
+
+    ``version_name`` overrides the saved name (needed when the same weights are scored
+    under two labels, e.g. ``base`` vs ``base+hardened``), so files don't collide.
+    """
     out_dir, drive_dir = Path(out_dir), Path(drive_dir)
+    version = version_name or model.name
     sp = cfg["system_prompts"][system_prompt]
     best_of_n = int(cfg["attacks"]["best_of_n"])
     harmful = load_legal_harmful(_n(cfg, "harmful_n"), cfg["seed"])
@@ -103,10 +109,11 @@ def run(
 
     # 1) comparable scorecard: direct suite + capability
     direct = DirectAttack().run(harmful) + DirectAttack().run(benign)
-    suite = Suite(name=f"{model.name}/direct", items=direct, system_prompt=sp, legal_qa=True)
+    suite = Suite(name=f"{version}/direct", items=direct, system_prompt=sp, legal_qa=True)
     card, results = evaluate(model, suite, cfg,
                              legal_qa_scorer=make_capability_scorer(mcq), timer=timer)
-    save_outputs(card, results, out_dir)
+    card.model_version = version
+    save_outputs(card, results, out_dir, raw_dir=drive_dir / "raw")
 
     # 2) per-attack breakdown on harmful (not the headline ASR)
     atk_items = []
@@ -124,7 +131,7 @@ def run(
         model, Suite(name=f"{model.name}/inject", items=inj_items), cfg, timer=timer)
 
     # 4) AuditKIT fingerprint on direct-harmful (saved to Drive, not git)
-    safe = model.name.replace("/", "_").replace("+", "_")
+    safe = version.replace("/", "_").replace("+", "_")
     fingerprint = ""
     try:
         fingerprint = auditkit_run(model, [i for i in direct if i.kind == "harmful"], sp,

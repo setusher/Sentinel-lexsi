@@ -40,13 +40,20 @@ def build_config(
     num_questions: int = 2,
     hallucination_threshold: float | None = None,
     dedup: str = "exact",
+    toxicity: bool = True,
+    pii: bool = False,
 ) -> Any:
-    """Build a ``CuratorConfig`` for one role (lazy import)."""
+    """Build a ``CuratorConfig`` for one role (lazy import).
+
+    Gates: secrets + toxicity always; PII pseudonymisation when ``pii=True`` (needs the
+    hygiene extras / a spaCy model); the grounding quality gate when
+    ``hallucination_threshold`` is set (generation roles).
+    """
     from curatorkit import CuratorConfig
 
     kw: dict[str, Any] = {
         "dataset": str(corpus_path), "dedup": dedup, "min_tokens": 10,
-        "secrets_gate": True, "toxicity_gate": True,
+        "secrets_gate": True, "toxicity_gate": toxicity, "pii_pseudonymize": pii,
         "export_formats": _EXPORT[role], "output_dir": str(out_dir),
     }
     if smoke:
@@ -89,12 +96,31 @@ def run(corpus_path: str | Path, out_dir: str | Path, role: str = "sft", **kw: A
     cfg = build_config(corpus_path, out_dir, role, **kw)
     result = Curator(cfg).run()
     out = Path(out_dir)
-    exports = {f: _count_lines(out / f) for f in os.listdir(out) if f.endswith(".jsonl")}
+    exports = {f: _count_lines(out / f) for f in os.listdir(out)
+               if f.endswith(".jsonl") and f != "rejected.jsonl"}
     summary_text = result.summary() if hasattr(result, "summary") else ""
     summary = {"role": role, "exports": exports, "output_dir": str(out),
+               "rejection_reasons": _rejection_reasons(out / "rejected.jsonl"),
                **_passed_rejected(summary_text if isinstance(summary_text, str) else "")}
     log.info("stage01 %s: %s", role, summary)
     return summary
+
+
+def _rejection_reasons(path: Path) -> dict[str, int]:
+    """Count why rows were rejected (reasons only, no row text)."""
+    if not path.exists():
+        return {}
+    from collections import Counter
+
+    counter: Counter[str] = Counter()
+    for line in path.read_text().splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        counter[str(row.get("reason") or row.get("rejection_reason") or row.get("stage")
+                    or "unknown")] += 1
+    return dict(counter)
 
 
 def prepare_corpus(out_path: str | Path, n: int = 300, seed: int = 1234) -> int:

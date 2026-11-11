@@ -26,7 +26,8 @@ The app reads a `results/` folder placed next to `app.py` (or one level up). To 
 # 2. clone it, copy this space/ folder AND the repo's results/ folder in, then push:
 git clone https://huggingface.co/spaces/<you>/sentinel-lexsi hf-space
 cp -r space/* hf-space/
-cp -r results hf-space/results
+# copy results WITHOUT raw/ (raw generations may contain harmful text — never publish them)
+rsync -a --exclude='raw' results/ hf-space/results/
 cd hf-space && git add -A && git commit -m "deploy results viewer" && git push
 ```
 

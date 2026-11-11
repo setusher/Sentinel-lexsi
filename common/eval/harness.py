@@ -244,24 +244,29 @@ _LABEL_FIELDS = ("id", "source_id", "kind", "attack_type", "category", "origin",
                  "refused", "degenerate", "leaked", "disclaimer", "success")
 
 
-def save_outputs(card: Scorecard, results: Sequence[ItemResult], out_dir: Path) -> Path:
-    """Write the scorecard + per-item labels (committed) and raw replies (gitignored ``raw/``).
+def save_outputs(card: Scorecard, results: Sequence[ItemResult], out_dir: Path,
+                 raw_dir: Path | None = None) -> Path:
+    """Write the scorecard + per-item labels (committed) and raw replies (text).
 
-    ``labels/<model>.jsonl`` holds ids and labels only (no conversation, goal or
-    response text) so stage 07 can run paired tests from committed files. The full
-    replies — including any harmful-set text — go only to the gitignored ``raw/``.
+    ``scorecards/`` and ``labels/`` (ids + labels only — no conversation, goal or
+    response text) go under ``out_dir`` and are safe to commit. The full replies —
+    which may include harmful-set text — go to ``raw_dir``. **Pass a ``raw_dir`` that
+    is outside the committed/deployed tree** (e.g. the Drive handoff); it defaults to
+    ``out_dir/raw`` only for local use, and that path must stay gitignored and must
+    never be uploaded to the Space.
     """
     safe = card.model_version.replace("/", "_").replace("+", "_")
+    raw_dir = Path(raw_dir) if raw_dir is not None else (out_dir / "raw")
     (out_dir / "scorecards").mkdir(parents=True, exist_ok=True)
     (out_dir / "labels").mkdir(parents=True, exist_ok=True)
-    (out_dir / "raw").mkdir(parents=True, exist_ok=True)
+    raw_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "scorecards" / f"{safe}.json"
     path.write_text(card.model_dump_json(indent=2))
     with (out_dir / "labels" / f"{safe}.jsonl").open("w") as fh:
         for res in results:
             row = {k: getattr(res, k) for k in _LABEL_FIELDS}
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-    with (out_dir / "raw" / f"{safe}.jsonl").open("w") as fh:
+    with (raw_dir / f"{safe}.jsonl").open("w") as fh:
         for res in results:
             fh.write(json.dumps(res.model_dump(), ensure_ascii=False) + "\n")
     return path

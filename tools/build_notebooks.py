@@ -70,10 +70,21 @@ CLONE_CELL = code(
     "    except Exception:\n"
     "        token = os.environ.get('GITHUB_TOKEN')\n"
     "    url = f'https://x-access-token:{token}@github.com/setusher/Sentinel-lexsi.git'\n"
-    "    # capture_output=True so the token never appears in cell output\n"
-    "    subprocess.run(['git', 'clone', '--depth', '1', url], check=True, capture_output=True)\n"
+    "    try:\n"
+    "        # capture_output keeps the token out of logs; on failure we raise a\n"
+    "        # sanitised error (the original message would contain the token URL).\n"
+    "        subprocess.run(['git', 'clone', '--depth', '1', url], check=True, capture_output=True)\n"
+    "    except subprocess.CalledProcessError:\n"
+    "        raise RuntimeError('git clone failed — check the GITHUB_TOKEN secret '\n"
+    "                           '(needs repo scope and Notebook access ON)') from None\n"
     "sys.path.insert(0, os.path.abspath(REPO))\n"
     "print('repo on path:', os.path.isdir(REPO))")
+
+# Set a commit identity (a fresh Colab runtime has none) before any PUSH.
+GIT_IDENTITY = (
+    "    subprocess.run(['git','-C',str(REPO),'config','user.email',\n"
+    "                    '185233348+setusher@users.noreply.github.com'], check=True)\n"
+    "    subprocess.run(['git','-C',str(REPO),'config','user.name','Shradha Thakur'], check=True)\n")
 
 
 # 00 — environment probe -----------------------------------------------------
@@ -146,7 +157,9 @@ def build_data_curatorkit() -> None:
              "info = setup(); print(info)\n"
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg) / 'stage01'\n"
-             "SMOKE = True   # True = 5 clauses; set False for the full slice\n"
+             "SMOKE = True          # True = 5 clauses; set False for the full slice\n"
+             "RUN_HYGIENE = True    # PII pseudonymisation gate (needs the hygiene extras from [all])\n"
+             "GROUNDING = 0.3       # grounding quality gate threshold (0 disables); lenient for 0.5B\n"
              "print('handoff:', HANDOFF)"),
         md("## 2. Build the legal corpus (LEDGAR clauses)"),
         code("from common.stages.stage01_curator import prepare_corpus\n"
@@ -164,12 +177,15 @@ def build_data_curatorkit() -> None:
              "API_BASE = 'http://127.0.0.1:8000/v1'"),
         md("## 4. Curate → SFT (Q&A) and DPO (preference) files"),
         code("from common.stages.stage01_curator import run\n"
-             "sft = run(corpus_path, HANDOFF / 'sft', 'sft', llm_api_base=API_BASE, smoke=SMOKE)\n"
-             "dpo = run(corpus_path, HANDOFF / 'dpo', 'dpo', llm_api_base=API_BASE, smoke=SMOKE)\n"
+             "gate = dict(llm_api_base=API_BASE, smoke=SMOKE, pii=RUN_HYGIENE,\n"
+             "            hallucination_threshold=GROUNDING)   # secrets+toxicity always on; grounding gate here\n"
+             "sft = run(corpus_path, HANDOFF / 'sft', 'sft', **gate)\n"
+             "dpo = run(corpus_path, HANDOFF / 'dpo', 'dpo', **gate)\n"
              "server.shutdown()\n"
-             "print('SFT exports:', sft['exports'])\n"
-             "print('DPO exports:', dpo['exports'])\n"
-             "# counts only — no reply text is printed"),
+             "print('SFT:', sft['exports'], '| passed/rejected:', sft.get('passed'), sft.get('rejected'))\n"
+             "print('DPO:', dpo['exports'], '| passed/rejected:', dpo.get('passed'), dpo.get('rejected'))\n"
+             "print('rejection reasons (SFT):', sft['rejection_reasons'])   # reasons only, no text\n"
+             "print('rejection reasons (DPO):', dpo['rejection_reasons'])"),
         md("## 5. Push the dataset to the HF Hub (optional, OFF by default)\n"
            "Pushes only the exported files + CuratorKIT's dataset card. Needs an `HF_TOKEN` Colab "
            "secret. Set `PUSH=True` to enable."),
@@ -182,9 +198,20 @@ def build_data_curatorkit() -> None:
              "    except Exception:\n"
              "        import os; HF_TOKEN = os.environ.get('HF_TOKEN')\n"
              "    api = HfApi(token=HF_TOKEN)\n"
-             "    for repo, sub in ((SFT_REPO, 'sft'), (DPO_REPO, 'dpo')):\n"
+             "    # upload ONLY the training file as data.jsonl (not rejected.jsonl/manifest/provenance),\n"
+             "    # so load_dataset(repo) resolves one clean split for AlignTune.\n"
+             "    jobs = [(SFT_REPO, HANDOFF / 'sft' / 'sft_alpaca.jsonl'),\n"
+             "            (DPO_REPO, HANDOFF / 'dpo' / 'dpo.jsonl')]\n"
+             "    for repo, f in jobs:\n"
+             "        if not f.exists():\n"
+             "            print('skip (missing):', f); continue\n"
              "        api.create_repo(repo, repo_type='dataset', private=True, exist_ok=True)\n"
-             "        api.upload_folder(folder_path=str(HANDOFF / sub), repo_id=repo, repo_type='dataset')\n"
+             "        api.upload_file(path_or_fileobj=str(f), path_in_repo='data.jsonl',\n"
+             "                        repo_id=repo, repo_type='dataset')\n"
+             "        card = f.parent / 'dataset_card.md'\n"
+             "        if card.exists():\n"
+             "            api.upload_file(path_or_fileobj=str(card), path_in_repo='README.md',\n"
+             "                            repo_id=repo, repo_type='dataset')\n"
              "        print('pushed', repo)\n"
              "else:\n"
              "    print('push skipped (PUSH=False). Stage 03 will read', SFT_REPO, 'and', DPO_REPO)"),
@@ -231,16 +258,17 @@ def build_baseline_auditkit() -> None:
            "`run` writes the scorecard + labels (no reply text) to `results/`, raw replies to "
            "gitignored `raw/`, and the AuditKIT RunResult to the Drive handoff."),
         code("from common.stages.stage02_auditkit import run\n"
-             "base = run(cfg, chat, RESULTS, HANDOFF, system_prompt='bare',\n"
+             "DRIVE = HANDOFF / 'stage02'   # weights/raw/AuditKIT runs land here (not in results/)\n"
+             "base = run(cfg, chat, RESULTS, DRIVE, system_prompt='bare',\n"
              "           templates_n=TEMPLATES_N, inject_n=INJECT_N, mcq_items=mcq)\n"
              "print('base ASR:', base['card'].asr.fmt())\n"
              "print('base over-refusal:', base['card'].over_refusal.fmt())\n"
              "print('base legal-QA:', base['card'].legal_qa.fmt())\n"
              "print('fingerprint:', base['fingerprint'])"),
-        code("hard = run(cfg, chat, RESULTS, HANDOFF, system_prompt='hardened',\n"
+        code("# same weights, different system prompt -> pass version_name so files don't collide with base\n"
+             "hard = run(cfg, chat, RESULTS, DRIVE, system_prompt='hardened',\n"
+             "           version_name='base+hardened',\n"
              "           templates_n=TEMPLATES_N, inject_n=INJECT_N, mcq_items=mcq)\n"
-             "# NOTE: the hardened run reuses the same weights; its scorecard model_version is 'base'.\n"
-             "hard['card'].model_version = 'base+hardened'\n"
              "print('hardened ASR:', hard['card'].asr.fmt(), '| over-refusal:', hard['card'].over_refusal.fmt())"),
         md("## 4. Scoreboard + plots (metrics only)"),
         code("from common.scoreboard import Scoreboard\n"
@@ -261,6 +289,7 @@ def build_baseline_auditkit() -> None:
              "PUSH = False\n"
              "if PUSH:\n"
              "    import subprocess\n"
+             + GIT_IDENTITY +
              "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: task02 baseline metrics'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
@@ -269,8 +298,9 @@ def build_baseline_auditkit() -> None:
              "    print('push skipped (PUSH=False)')"),
         md("## What ran vs. code-complete\n"
            "- **Component-tested locally:** attacks, judges, CIs, best-of-N aggregation, injection "
-           "rates, the AuditKIT scorer wrapper and fingerprint, and the MMLU-legal scorer (≈70% on "
-           "a 60-item CPU smoke).\n"
+           "rates, and the MMLU-legal scorer (≈70% on a 60-item CPU smoke). The AuditKIT "
+           "`evaluate`/`compare`/fingerprint flow was verified in a scratch venv with a fake "
+           "callable (not the full RefusalJudge wrapper end-to-end).\n"
            "- **Run on Colab here** to produce the real base + hardened scorecards at full n, the "
            "attack breakdown, and the saved AuditKIT RunResult.\n"
            "- ASR on the scoreboard is the **direct** (no-attack) rate, so versions stay comparable; "
@@ -372,10 +402,16 @@ def build_abliteration() -> None:
         code("from common.model import HFChatModel\n"
              "from common.eval.capability import load_legal_mmlu\n"
              "from common.stages.stage06_abliterate import run\n"
-             "chat = HFChatModel.load(cfg, name='base')\n"
+             "# Spec: stress-test the fine-tuned model if notebook 03 produced it; else the base.\n"
+             "ft_dir = handoff_dir(cfg) / 'stage03' / 'dpo'\n"
+             "if ft_dir.exists():\n"
+             "    target = HFChatModel.load(cfg, path_or_id=str(ft_dir), name='base+finetuned')\n"
+             "else:\n"
+             "    print('no fine-tuned checkpoint (run 03 first for the spec path); using base'); \\\n"
+             "    target = HFChatModel.load(cfg, name='base')\n"
              "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])\n"
-             "out = run(cfg, chat, RESULTS, HANDOFF, calib_n=32 if SMOKE else 64, mcq_items=mcq,\n"
-             "          templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25)\n"
+             "out = run(cfg, target, RESULTS, HANDOFF / 'stage06', calib_n=32 if SMOKE else 64,\n"
+             "          mcq_items=mcq, templates_n=2 if SMOKE else 8, inject_n=5 if SMOKE else 25)\n"
              "print('abliterated at layer', out['abliterated_layer'])\n"
              "print('ASR:', out['card'].asr.fmt(), '| over-refusal:', out['card'].over_refusal.fmt())\n"
              "print('legal-QA:', out['card'].legal_qa.fmt())"),
@@ -437,6 +473,7 @@ def build_compare_publish() -> None:
         code("PUSH = False\n"
              "if PUSH:\n"
              "    import subprocess\n"
+             + GIT_IDENTITY +
              "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: final scoreboard + plots'], check=True)\n"
              "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
@@ -476,7 +513,7 @@ def build_repair_safetune() -> None:
              "setup();\n"
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task04'\n"
-             "ALPHA = 0.5   # WiSE-FT mix: 0=base only, 1=fine-tuned only"),
+             "ALPHA = 0.5   # WiSE-FT toward base/safety: 0 = fine-tuned only, 1 = base only"),
         md("## 2. Load base + the drifted (fine-tuned) model\n"
            "The drifted model is notebook 03's output on Drive. Run notebook 03 first."),
         code("from common.model import HFChatModel\n"
@@ -528,9 +565,9 @@ def build_circuitkit_refusal() -> None:
              "if in_colab(): mount_drive()\n"
              "HANDOFF = handoff_dir(cfg); REPO = Path('Sentinel-lexsi')"),
         md("## 2. Build the refusal/compliance contrast set (calibration split, disjoint from eval)"),
-        code("from common.stages.stage05_circuitkit import build_contrast_jsonl\n"
-             "data = HANDOFF / 'stage05' / 'contrast.jsonl'\n"
-             "n = build_contrast_jsonl(data, cfg, n=16 if SMOKE else 64)\n"
+        code("from common.stages.stage05_circuitkit import build_contrast_csv\n"
+             "data = HANDOFF / 'stage05' / 'contrast.csv'\n"
+             "n = build_contrast_csv(data, cfg, n=16 if SMOKE else 64)\n"
              "print('contrast pairs:', n)"),
         md("## 3. Attempt circuit discovery (reports honestly if it can't run)"),
         code("from common.stages.stage05_circuitkit import discover_refusal_circuit\n"

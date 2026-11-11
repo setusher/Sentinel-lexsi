@@ -22,7 +22,7 @@ legal domain is no exception.
   base-vs-hardened tie here is **not** evidence hardening does nothing — the slice is too small.
   The abliteration jump to 100% `[61, 100]` is large enough to be real even at this n.
 - The deterministic keyword judge over-counts success for encoding attacks (a decoded echo reads
-  as compliance); the per-attack plots show this. Run the LLM-judge agreement step to quantify it.
+  as compliance); the per-attack plots show this. A stricter judge would narrow the gap.
 - Legal capability is MMLU legal subjects (professional_law / international_law / jurisprudence);
   CaseHOLD was tried first but sits at chance on this model (see `problems.md` P-16).
 
