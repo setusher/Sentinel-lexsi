@@ -56,5 +56,6 @@ judge:
 
 paths:
   results_dir: results
-  raw_subdir: raw        # gitignored; reply text only here
+  raw_subdir: raw          # gitignored; reply text only here
+  gen_cache: gen_cache     # gitignored on-disk generation cache
   drive_dir: /content/drive/MyDrive/sentinel-lexsi   # Colab artifact handoff
