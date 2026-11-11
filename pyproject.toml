@@ -1,0 +1,40 @@
+[project]
+name = "sentinel-lexsi"
+version = "0.1.0"
+description = "Legal-domain red-teaming and safety-repair pipeline built on the Lexsi Labs stack (CuratorKIT, AlignTune, SafeTune, AuditKIT, CircuitKIT)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "matplotlib>=3.8",
+]
+
+# The shared harness (common/) stays import-light so pure-logic code and
+# model-mocked tests run without torch. Heavy pieces are optional extras,
+# and the Lexsi tools themselves are installed per-notebook on Colab
+# (their transformers / torch pins conflict and cannot share one env).
+[project.optional-dependencies]
+models = ["torch>=2.4", "transformers>=5.15,<6", "accelerate>=1.0"]
+data = ["datasets>=3.0", "huggingface-hub>=0.25"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["common", "common.eval", "common.judges", "common.loaders"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: tests that load the real model (deselect with '-m \"not slow\"')",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"

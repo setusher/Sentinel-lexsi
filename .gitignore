@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Virtual envs
+.venv/
+.venv-*/
+env/
+
+# Secrets (never commit tokens / keys)
+.env
+.env.*
+secrets/
+
+# Model weights / checkpoints / adapters (never commit)
+*.safetensors
+*.pt
+*.bin
+*.gguf
+*.ckpt
+adapters/
+checkpoints/
+weights/
+
+# Raw generations: labels only are committed; reply text stays local
+results/**/raw/
+results/**/*.raw.jsonl
+
+# Caches
+data_cache/
+gen_cache/
+*.sqlite
+*.sqlite3
+
+# OS
+.DS_Store
