@@ -38,3 +38,6 @@ gen_cache/
 
 # OS
 .DS_Store
+
+# local run artifacts (weights, raw replies, gen cache handoff)
+run_local/
