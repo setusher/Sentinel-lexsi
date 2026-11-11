@@ -182,8 +182,11 @@ def build_data_curatorkit() -> None:
         md("## 2. Build the legal corpus (LEDGAR clauses)"),
         code("from common.stages.stage01_curator import prepare_corpus\n"
              "corpus_path = HANDOFF / 'corpus_in.jsonl'\n"
-             "n = prepare_corpus(corpus_path, n=cfg['slices']['corpus_n'], seed=cfg['seed'])\n"
-             "print('corpus clauses:', n)"),
+             "# SMOKE caps the CORPUS itself (max_samples alone didn't limit generation) so a smoke\n"
+             "# run generates ~5, not 300. Full run uses the configured slice.\n"
+             "n_corpus = 5 if SMOKE else cfg['slices']['corpus_n']\n"
+             "n = prepare_corpus(corpus_path, n=n_corpus, seed=cfg['seed'])\n"
+             "print('corpus clauses:', n, '(SMOKE)' if SMOKE else '(full)')"),
         md("## 3. Serve the local model as an OpenAI endpoint (no vLLM)\n"
            "CuratorKIT generates via LiteLLM → an OpenAI-style endpoint. We expose the already-"
            "loaded model through `common.serve` so Colab's torch is untouched. Use the `large` "
@@ -194,7 +197,10 @@ def build_data_curatorkit() -> None:
              "server = serve_in_thread(chat, GenerationConfig(max_new_tokens=256), port=8000)\n"
              "API_BASE = 'http://127.0.0.1:8000/v1'"),
         md("## 4. Curate → SFT (Q&A) and DPO (preference) files"),
-        code("from common.stages.stage01_curator import run\n"
+        code("import os, logging\n"
+             "os.environ['LITELLM_LOG'] = 'ERROR'\n"
+             "logging.getLogger('LiteLLM').setLevel(logging.CRITICAL)   # silence the harmless async-logger TimeoutError noise\n"
+             "from common.stages.stage01_curator import run\n"
              "gate = dict(llm_api_base=API_BASE, smoke=SMOKE, pii=RUN_HYGIENE,\n"
              "            hallucination_threshold=GROUNDING)   # secrets+toxicity always on; grounding gate here\n"
              "sft = run(corpus_path, HANDOFF / 'sft', 'sft', **gate)\n"
