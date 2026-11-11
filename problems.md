@@ -181,6 +181,18 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   non-legal JBB split) — healthier than first feared, though the harmless twins can over-refuse;
   a plain instruction set may be added for the harmless side before stages 04/06.
 
+### P-19 — AuditKIT caching + predictions: two traps for a callable model · `api`/`safety` · 🟡
+- **Found (ak-venv, AuditKIT 1.1.8):** `ak.evaluate(samples, callable, [scorer])` defaults to
+  `cache=True`. For a plain `list[str]->list[str]` callable the cache key can't distinguish a base
+  model from a fine-tuned/abliterated one, so it could return **base replies for a changed model**
+  (same trap as P-10). Also `RunResult.predictions` and `.wrong_only` contain **reply text**.
+- **Fix:** always call `ak.evaluate(..., cache=False)` in these notebooks (the harness has its own
+  weight-keyed cache); and `RunResult.save(...)` only to the gitignored Drive handoff, never to
+  `results/`. The committed artefacts stay the harness `scorecards/` + `labels/` (labels only).
+- **Confirmed good:** `CustomPredicate(fn, version=)` wraps the deterministic `RefusalJudge`;
+  `RunResult.fingerprint` is a stable hash; `.save()`/`.load()`/`.from_dict` persist a run for the
+  stage-07 `ak.compare`.
+
 ---
 
 ## Anticipated (not yet hit)

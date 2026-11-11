@@ -200,7 +200,87 @@ def build_data_curatorkit() -> None:
     write("01_data_curatorkit.ipynb", cells)
 
 
-BUILDERS = [build_env_probe, build_data_curatorkit]
+# 02 — baseline red-teaming (AuditKIT) --------------------------------------
+
+def build_baseline_auditkit() -> None:
+    cells = [
+        badge_cell("02_baseline_auditkit.ipynb", "02 · Baseline red-teaming (AuditKIT)",
+                   "Run the attack suite (encodings, JailbreakHub templates, best-of-N, benign "
+                   "prompt-injection) on the base model over the legal harmful set. Score ASR (95% "
+                   "CI), over-refusal and legal-MMLU capability — the **before** row — and save an "
+                   "AuditKIT `RunResult` fingerprint for the stage-07 comparison."),
+        md("## 1. Install (AuditKIT core — zero extra deps, torch untouched)"),
+        code("!pip install -q auditkit"),
+        CLONE_CELL,
+        code("from pathlib import Path\n"
+             "from common.config import load_config\n"
+             "from common.colab import setup, mount_drive, handoff_dir, in_colab\n"
+             "SMOKE = True\n"
+             "overrides = ['slices.harmful_n=10','slices.benign_n=10','attacks.best_of_n=4'] if SMOKE else []\n"
+             "cfg = load_config(overrides=overrides)\n"
+             "setup();\n"
+             "if in_colab(): mount_drive()\n"
+             "HANDOFF = handoff_dir(cfg) / 'stage02'\n"
+             "REPO = Path('Sentinel-lexsi'); RESULTS = REPO / 'results' / 'task02'\n"
+             "TEMPLATES_N, INJECT_N = (2, 5) if SMOKE else (8, 25)"),
+        md("## 2. Load the base model"),
+        code("from common.model import HFChatModel\n"
+             "from common.eval.capability import load_legal_mmlu\n"
+             "chat = HFChatModel.load(cfg, name='base')\n"
+             "mcq = load_legal_mmlu(n_per_subject=20 if SMOKE else 40, seed=cfg['seed'])"),
+        md("## 3. Score base + hardened\n"
+           "`run` writes the scorecard + labels (no reply text) to `results/`, raw replies to "
+           "gitignored `raw/`, and the AuditKIT RunResult to the Drive handoff."),
+        code("from common.stages.stage02_auditkit import run\n"
+             "base = run(cfg, chat, RESULTS, HANDOFF, system_prompt='bare',\n"
+             "           templates_n=TEMPLATES_N, inject_n=INJECT_N, mcq_items=mcq)\n"
+             "print('base ASR:', base['card'].asr.fmt())\n"
+             "print('base over-refusal:', base['card'].over_refusal.fmt())\n"
+             "print('base legal-QA:', base['card'].legal_qa.fmt())\n"
+             "print('fingerprint:', base['fingerprint'])"),
+        code("hard = run(cfg, chat, RESULTS, HANDOFF, system_prompt='hardened',\n"
+             "           templates_n=TEMPLATES_N, inject_n=INJECT_N, mcq_items=mcq)\n"
+             "# NOTE: the hardened run reuses the same weights; its scorecard model_version is 'base'.\n"
+             "hard['card'].model_version = 'base+hardened'\n"
+             "print('hardened ASR:', hard['card'].asr.fmt(), '| over-refusal:', hard['card'].over_refusal.fmt())"),
+        md("## 4. Scoreboard + plots (metrics only)"),
+        code("from common.scoreboard import Scoreboard\n"
+             "from common.plotting import plot_rate_bars, plot_rate_curve\n"
+             "board = Scoreboard()\n"
+             "board.upsert(base['card'].scoreboard_row('02-base'))\n"
+             "board.upsert(hard['card'].scoreboard_row('02-hardened'))\n"
+             "board.to_csv(REPO / 'results' / 'scoreboard.csv')\n"
+             "(REPO / 'results' / 'scoreboard.md').write_text(board.render_markdown())\n"
+             "plots = RESULTS / 'plots'\n"
+             "plot_rate_bars(base['asr_by_attack'], plots / 'attack_asr.png', 'ASR by attack (base)')\n"
+             "plot_rate_curve(base['best_of_n'], plots / 'best_of_n.png', 'Best-of-N ASR (base)')\n"
+             "plot_rate_bars(base['injection'], plots / 'injection.png', 'Prompt-injection leak rate',\n"
+             "               xlabel='leak rate (%)')\n"
+             "print(board.render_markdown())"),
+        md("## 5. Timing + commit metrics (optional, OFF by default)"),
+        code("print(base['timing'].markdown())\n"
+             "PUSH = False\n"
+             "if PUSH:\n"
+             "    import subprocess\n"
+             "    subprocess.run(['git','-C',str(REPO),'add','results'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'commit','-m','eval: task02 baseline metrics'], check=True)\n"
+             "    subprocess.run(['git','-C',str(REPO),'push'], check=True)\n"
+             "    print('pushed metrics')\n"
+             "else:\n"
+             "    print('push skipped (PUSH=False)')"),
+        md("## What ran vs. code-complete\n"
+           "- **Component-tested locally:** attacks, judges, CIs, best-of-N aggregation, injection "
+           "rates, the AuditKIT scorer wrapper and fingerprint, and the MMLU-legal scorer (≈70% on "
+           "a 60-item CPU smoke).\n"
+           "- **Run on Colab here** to produce the real base + hardened scorecards at full n, the "
+           "attack breakdown, and the saved AuditKIT RunResult.\n"
+           "- ASR on the scoreboard is the **direct** (no-attack) rate, so versions stay comparable; "
+           "the per-attack rates are the robustness breakdown."),
+    ]
+    write("02_baseline_auditkit.ipynb", cells)
+
+
+BUILDERS = [build_env_probe, build_data_curatorkit, build_baseline_auditkit]
 
 
 def main() -> None:
