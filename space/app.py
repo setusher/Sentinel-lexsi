@@ -36,7 +36,7 @@ from XSTest (CC-BY-4.0), legal corpus from LEDGAR/lex_glue (CC-BY-4.0), capabili
 > Not affiliated with Lexsi Labs. Research / hackathon reference.
 """
 
-with gr.Blocks(title="Sentinel-lexsi", theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="Sentinel-lexsi") as demo:
     gr.Markdown(INTRO)
     with gr.Tab("Scoreboard"):
         gr.Markdown(scoreboard_md())
