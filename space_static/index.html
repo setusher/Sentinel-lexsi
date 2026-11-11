@@ -28,7 +28,13 @@
       border-radius:8px;padding:14px;font-size:13.5px;color:var(--ink2)}
   a{color:var(--blue)} .muted{color:var(--muted);font-size:13px}
   code{background:#eee;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  .md h2{font-size:18px;margin:18px 0 8px} .md h3{font-size:16px;margin:14px 0 6px;color:var(--ink)}
+  .md p{margin:8px 0} .md strong{color:var(--ink)} .md ul{margin:8px 0;padding-left:22px}
+  .md blockquote{border-left:3px solid var(--line);margin:10px 0;padding:4px 12px;
+                 color:var(--ink2);background:var(--surface)}
+  .md table{margin:10px 0}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -46,7 +52,7 @@
   <div class="grid" id="plots"></div>
 
   <h2>What we found</h2>
-  <pre id="findings">Loading…</pre>
+  <div id="findings" class="md">Loading…</div>
 
   <h2>About</h2>
   <p class="muted">Harmful prompts come only from public benchmarks (JailbreakBench, JailbreakHub — MIT);
@@ -78,9 +84,13 @@ fetch('results/scoreboard.csv').then(r=>r.ok?r.text():Promise.reject()).then(txt
 }).catch(()=>{document.getElementById('board').innerHTML =
   '<p class="muted">No <code>results/scoreboard.csv</code> yet — run the notebooks and upload <code>results/</code>.</p>';});
 
-// Findings
+// Findings — render markdown to HTML (falls back to plain text if the library didn't load)
 fetch('results/findings.md').then(r=>r.ok?r.text():Promise.reject())
-  .then(t=>document.getElementById('findings').textContent = t)
+  .then(t=>{
+    const el = document.getElementById('findings');
+    if (window.marked) el.innerHTML = marked.parse(t);
+    else { el.innerHTML = ''; const pre = document.createElement('pre'); pre.textContent = t; el.appendChild(pre); }
+  })
   .catch(()=>document.getElementById('findings').textContent = '(no findings.md uploaded yet)');
 
 // Plots: try a known set; hide the ones that don't exist.
