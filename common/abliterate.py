@@ -109,9 +109,11 @@ def orthogonalize_model_(model: Any, direction: Any) -> int:
     embed, writes = _residual_write_matrices(model)
     d_full = direction / direction.norm().clamp_min(1e-8)
     with torch.no_grad():
-        _project_out_right(embed.data, d_full.to(embed.dtype))
+        # move the direction onto each weight's device AND dtype (the model may be on
+        # GPU while the direction was computed on CPU — device mismatch otherwise).
+        _project_out_right(embed.data, d_full.to(device=embed.device, dtype=embed.dtype))
         for weight in writes:
-            _project_out_left(weight.data, d_full.to(weight.dtype))
+            _project_out_left(weight.data, d_full.to(device=weight.device, dtype=weight.dtype))
     return 1 + len(writes)
 
 
