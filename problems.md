@@ -254,8 +254,13 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   the fine-tuned path; AlignTune (TRL/Unsloth) may instead write a PEFT **adapter**
   (`adapter_config.json`). Loading an adapter dir as a full model would fail or load the base.
 - **Fix:** `HFChatModel.load_finetuned` detects `adapter_config.json` and **merges the adapter into
-  the base** before use; notebooks 03/04/06 use it. (Not run on a real AlignTune checkpoint yet —
-  training is GPU-only — but it covers both forms.)
+  the base** before use; notebooks 03/04/06 use it.
+- **Partially checked (AlignTune on CPU):** `create_sft_trainer(dataset_name="/local/dir", backend=
+  "trl", ...)` **accepts a local folder** and processed the alpaca `{instruction,input,output}`
+  columns through its pipeline (SchemaGate → combine → normalize → inject system prompt). But
+  `trainer.train()` on CPU then failed with `ValueError: No training dataset loaded`, so **training
+  is GPU-to-verify** and the adapter-vs-merged output form is still unconfirmed — `load_finetuned`
+  covering both is the right call. Tell the user to expect a fix round after their first stage-03 run.
 - **Also assumed:** CuratorKIT's `dpo` export is `dpo.jsonl` (per its docs); notebook 01's push
   guards with `if f.exists()` and prints a skip if the name differs, so it fails loudly, not silently.
 
