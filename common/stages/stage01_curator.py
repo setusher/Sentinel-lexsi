@@ -44,11 +44,11 @@ def build_config(
     """Build a ``CuratorConfig`` for one role (lazy import)."""
     from curatorkit import CuratorConfig
 
-    kw: dict[str, Any] = dict(
-        dataset=str(corpus_path), dedup=dedup, min_tokens=10,
-        secrets_gate=True, toxicity_gate=True,
-        export_formats=_EXPORT[role], output_dir=str(out_dir),
-    )
+    kw: dict[str, Any] = {
+        "dataset": str(corpus_path), "dedup": dedup, "min_tokens": 10,
+        "secrets_gate": True, "toxicity_gate": True,
+        "export_formats": _EXPORT[role], "output_dir": str(out_dir),
+    }
     if smoke:
         kw["max_samples"] = 5
     if role in _TASK:  # a generation role needs an LLM endpoint
