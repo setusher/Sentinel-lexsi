@@ -7,9 +7,10 @@ subject list, count and seed, so every stage sees the same questions.
 
 Zero-shot chat-format MCQ was rejected twice: Qwen2.5-0.5B lands at chance on both
 CaseHOLD (23% [14,35], CI spans 20%) and zero-shot MMLU. The few-shot plain-text
-format below scores 70.0% [57.5, 80.1] on the 0.5B (n=60), well above the 25%
-chance line, so it is the legal capability metric. Subjects are the law subjects
-of MMLU (bar-exam-style legal QA).
+format below clears chance on a 60-item CPU smoke (preliminary), so it is the legal
+capability metric; notebook 02 measures the real baseline at full n and prints the
+predicted-vs-gold letter counts. Subjects are the law subjects of MMLU
+(bar-exam-style legal QA).
 """
 
 from __future__ import annotations

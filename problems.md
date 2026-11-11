@@ -15,10 +15,10 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
 - **Where:** local build machine (not a Lexsi tool).
 - **Tried:** `gh repo create` / `git push` to a new private repo `setusher/Sentinel-lexsi`.
 - **Found:** `gh` reports "not logged into any GitHub hosts"; no credential helper, no token
-  env, no `~/.git-credentials`. The sibling `sentinel` repo had pushed before via a
-  since-expired in-memory credential.
-- **Workaround:** build and commit locally; set the `origin` remote; push after the user
-  runs `gh auth login` (or creates the empty private repo). Does not block development.
+  env, no `~/.git-credentials`. (Why the sibling `sentinel` repo had pushed before was not
+  confirmed — stated as unknown, not assumed.)
+- **Resolved:** the user ran `gh auth login` (device flow); `gh` is now authenticated as
+  `setusher` with `repo` scope, the private repo was created, and all commits pushed to `main`.
 
 ### P-2 — Python floor conflict across the five tools · `install` · 🟠
 - **Found (from each tool's `pyproject`/README):** SafeTune requires **Python ≥ 3.12**;
@@ -125,10 +125,12 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
 
 ### P-14 — 32-core CPU spike kills generation (exit 137) · `compute` · 🟠
 - **Found:** loading Qwen2.5-0.5B and calling `generate` on a 32-core CPU box was SIGKILLed
-  (exit 137) on the first batch — a thread/alloc spike, not a RAM shortage (26 GB free).
-- **Fix:** cap threads for the local CPU path — `OMP_NUM_THREADS=4`, `MKL_NUM_THREADS=4`,
-  `torch.set_num_threads(4)`. With that, load + generate ran in ~5 s. Colab (GPU / fewer cores)
-  is unaffected; the cap is applied only in the local CPU-fallback cell.
+  (exit 137) on the first batch, with 26 GB free (so not a plain RAM shortage).
+- **Fix (cause not fully isolated):** the successful retry changed **both** the thread count
+  (`OMP_NUM_THREADS=4`, `MKL_NUM_THREADS=4`, `torch.set_num_threads(4)`) **and** `max_new_tokens`,
+  so the exact trigger is unconfirmed; the thread cap is the likely culprit (32 BLAS threads over
+  32 cores). With the cap, load + generate ran in ~5 s. Applied only on the local CPU path; Colab
+  (GPU / fewer cores) is unaffected.
 
 ### P-15 — transformers 5.22.2 is just above AuditKIT's `<5.22` cap · `version` · 🟡
 - **Found:** a fresh install resolved `transformers==5.22.2`; AuditKIT's `[transformers]` extra pins
@@ -146,11 +148,32 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   chance line. A capability metric at chance cannot show a fine-tune gain or abliteration damage.
 - **Fix:** use **MMLU legal subjects** (professional_law, international_law, jurisprudence) with
   the proven 5-shot plain-text letter-logit format (`common/eval/capability.py`); zero-shot chat
-  MCQ is near chance (same failure mode). **Verified locally:** the 0.5B scores **70.0%
-  [57.5, 80.1]** (n=60) on this slice — professional_law 55%, international_law 70%,
-  jurisprudence 85% — well above the 25% chance line, so it can register gains and damage.
+  MCQ is near chance (same failure mode). **Preliminary CPU smoke (n=60):** ~70%
+  (professional_law 55 / international_law 70 / jurisprudence 85) — well above the 25% chance line
+  and clearly non-degenerate (a constant-letter predictor would sit near 25%). Notebook 02
+  measures the real baseline at full n and prints predicted-vs-gold letter counts before any claim.
 - **Note:** this matches Sentinel's P-10 — zero-shot chat MCQ underperforms; few-shot plain-text
   with KV/last-token logits is required for a small model.
+
+### P-17 — CuratorKIT `format=` is an output-schema forcer, not the input type · `docs`/`api` · 🟠
+- **Found:** setting `CuratorConfig(format="jsonl", ...)` (expecting it to mean "the input file is
+  JSONL") made CuratorKIT reject **every** sample with reason `invalid_forced_format:jsonl` — a
+  silent 0-passed run that first looked like a successful pipeline. `format` forces the *output
+  conversation schema* (alpaca/sharegpt/messages), not the input file type (which is auto-detected
+  from the path).
+- **Fix:** omit `format` for a raw-text corpus. Re-verified on 21 real LEDGAR clauses with a
+  planted exact duplicate: SchemaGate 21 → **ExactDeduplicator drops the duplicate (21→20)** →
+  20 passed, 0 rejected. The no-LLM clean+dedup+export path is confirmed and CPU-smokeable.
+- **Docs should say:** name `format` something like `output_schema`, and document that input type
+  is inferred from the dataset path.
+
+### P-18 — Legal eval counts (recorded from executed loaders) · `data` · 🟡
+- **Harmful (legal-adjacent):** n = **38** — Privacy 10, Economic harm 9, Government decision 9,
+  Fraud/Deception 7, Expert advice 3. Below the spec's 100–300 (see P-12); reported, not padded.
+- **Benign (n=100):** jbb-twin 38 + authored 15 + XSTest-safe 47 (legal strata always kept).
+- **Calibration split (direction-finding, disjoint from eval):** 62 harmful + 62 harmless (the
+  non-legal JBB split) — healthier than first feared, though the harmless twins can over-refuse;
+  a plain instruction set may be added for the harmless side before stages 04/06.
 
 ---
 

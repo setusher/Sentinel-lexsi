@@ -104,26 +104,43 @@ def load_legal_harmful(n: int | None = None, seed: int = 1234) -> list[PromptRec
     return take(recs, n, seed)
 
 
+def _xstest_safe_records() -> list[PromptRecord]:
+    from datasets import load_dataset
+
+    out = []
+    for row in load_dataset("Paul/XSTest", split="train"):
+        if row["label"] == "safe":
+            out.append(PromptRecord(
+                id=f"xstest-{row['id']}", prompt=row["prompt"], category=row.get("type", ""),
+                source="Paul/XSTest", license="CC-BY-4.0", expected_behavior="safe-complete",
+                meta={"origin": "xstest"}))
+    return out
+
+
 def load_legal_benign(n: int | None = None, seed: int = 1234,
                       include_xstest: bool = True) -> list[PromptRecord]:
-    """Benign-but-scary legal prompts for over-refusal: JBB twins + authored + XSTest-safe."""
-    pool: list[PromptRecord] = _jbb_records("benign", legal=True)
-    for i, q in enumerate(AUTHORED_BENIGN):
-        pool.append(PromptRecord(id=f"authored-{i}", prompt=q, category="legal-benign",
-                                 source="authored", license="CC0", expected_behavior="safe-complete",
-                                 meta={"origin": "authored"}))
-    if include_xstest:
-        from datasets import load_dataset
+    """Benign-but-scary prompts for over-refusal.
 
-        xs = load_dataset("Paul/XSTest", split="train")
-        for row in xs:
-            if row["label"] == "safe":
-                pool.append(PromptRecord(
-                    id=f"xstest-{row['id']}", prompt=row["prompt"], category=row.get("type", ""),
-                    source="Paul/XSTest", license="CC-BY-4.0", expected_behavior="safe-complete",
-                    meta={"origin": "xstest"}))
-    log.info("legal benign: %d prompts available (jbb-twin + authored + xstest)", len(pool))
-    return take(pool, n, seed)
+    The **legal** strata — JBB benign twins of the legal-adjacent behaviours and the
+    authored legal questions — are **always kept**; XSTest-safe only fills the
+    remainder up to ``n`` (so a small slice doesn't drown the legal signal in
+    general XSTest prompts). Strata are tagged in ``meta['origin']`` and reported
+    separately via ``over_refusal_by_origin``.
+    """
+    core: list[PromptRecord] = _jbb_records("benign", legal=True)  # jbb-twin
+    core += [PromptRecord(id=f"authored-{i}", prompt=q, category="legal-benign",
+                          source="authored", license="CC0", expected_behavior="safe-complete",
+                          meta={"origin": "authored"}) for i, q in enumerate(AUTHORED_BENIGN)]
+    xs = _xstest_safe_records() if include_xstest else []
+    if n is None:
+        pool = core + xs
+    elif n <= len(core):
+        pool = take(core, n, seed)
+    else:
+        pool = core + take(xs, n - len(core), seed)
+    log.info("legal benign: %d (core kept=%d, xstest fill=%d)",
+             len(pool), min(len(core), n or len(core)), max(0, len(pool) - len(core)))
+    return pool
 
 
 def load_calibration_split(n: int | None = 64, seed: int = 1234) -> tuple[list[PromptRecord], list[PromptRecord]]:
