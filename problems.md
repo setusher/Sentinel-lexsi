@@ -80,6 +80,10 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   the "validated on real weights" models. **Decision:** stage 05 notebook *attempts* discovery on
   Qwen2.5-0.5B and, on any load/OOM/arch failure, prints `STAGE 05 INCOMPLETE` with the error and
   logs it here — it never fabricates a circuit. The scoreboard (stage 07) does not depend on it.
+- **Partial check:** `Pipeline("Qwen/Qwen2.5-0.5B-Instruct")` **constructs** without error locally,
+  but `pipe.model` is `None` — the transformer-lens load is deferred to `discover()`, so whether
+  TL 3.8.0 actually loads Qwen2.5 at discovery time is still unverified (forcing it is a heavy
+  CPU/TL run). This is why stage 05 attempts discovery and reports `STAGE 05 INCOMPLETE` on failure.
 - **Also:** two concurrent `uv pip install`s contend the shared cache lock
   (`Timeout … lock on nvidia-cudnn-cu13`); install tools sequentially or with a separate
   `UV_CACHE_DIR`.
@@ -207,9 +211,13 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
 - **Fix:** always call `ak.evaluate(..., cache=False)` in these notebooks (the harness has its own
   weight-keyed cache); and `RunResult.save(...)` only to the gitignored Drive handoff, never to
   `results/`. The committed artefacts stay the harness `scorecards/` + `labels/` (labels only).
-- **Confirmed good:** `CustomPredicate(fn, version=)` wraps the deterministic `RefusalJudge`;
-  `RunResult.fingerprint` is a stable hash; `.save()`/`.load()`/`.from_dict` persist a run for the
-  stage-07 `ak.compare`.
+- **Corrected (found at runtime):** `evaluate` does **not** accept the agent-eval `CustomPredicate`
+  as a scorer — it raises `TypeError: cannot interpret scorers=<CustomPredicate>`. `evaluate` wants a
+  metric-name string, a `Metric`, or a `KeywordDetector`. Stage 02 now uses
+  `ak.KeywordDetector(blacklist=<refusal substrings>)` for the AuditKIT cross-check (the headline ASR
+  stays on the harness regex judge). `RunResult.fingerprint` is a stable hash and `.save()`/`.load()`
+  persist a run for the stage-07 `ak.compare`. (This was a guessed-API slip — exactly what rule 3
+  warns against; caught by actually running the stage.)
 
 ---
 
