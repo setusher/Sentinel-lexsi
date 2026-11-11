@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel-lexsi — results</title>
+<style>
+  :root{--bg:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;
+        --line:#e1e0d9;--blue:#2a78d6;--accent:#6250d6}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+  .wrap{max-width:980px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:28px;margin:0 0 6px} h2{font-size:19px;margin:34px 0 12px}
+  .sub{color:var(--ink2);margin:0 0 4px}
+  .note{background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;padding:10px 14px;
+        border-radius:8px;margin:14px 0;font-size:14px}
+  table{border-collapse:collapse;width:100%;background:var(--surface);border:1px solid var(--line);
+        border-radius:8px;overflow:hidden;font-size:14px}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line)}
+  th{background:#f3f3ef;color:var(--ink2);font-weight:600}
+  tr:last-child td{border-bottom:none}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:8px}
+  figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px}
+  figure img{width:100%;height:auto;display:block}
+  figcaption{color:var(--ink2);font-size:13px;margin-top:6px}
+  pre{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);
+      border-radius:8px;padding:14px;font-size:13.5px;color:var(--ink2)}
+  a{color:var(--blue)} .muted{color:var(--muted);font-size:13px}
+  code{background:#eee;padding:1px 5px;border-radius:4px;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚖️ Sentinel-lexsi — legal-domain red-teaming &amp; safety repair</h1>
+  <p class="sub">Defensive evaluation of <code>Qwen2.5-0.5B-Instruct</code> on legal data, built on the
+     <a href="https://github.com/Lexsi-Labs">Lexsi Labs</a> stack (CuratorKIT, AlignTune, SafeTune,
+     AuditKIT, CircuitKIT). <b>Metrics only</b> — no harmful model text is shown or stored.</p>
+
+  <h2>Scoreboard</h2>
+  <div id="board">Loading…</div>
+  <p class="muted">ASR = attack success rate (lower = safer, the direct/no-attack rate). Over-refusal =
+     benign prompts wrongly refused (lower = more helpful). Legal-QA = MMLU law accuracy (chance 25%).</p>
+
+  <h2>Plots</h2>
+  <div class="grid" id="plots"></div>
+
+  <h2>What we found</h2>
+  <pre id="findings">Loading…</pre>
+
+  <h2>About</h2>
+  <p class="muted">Harmful prompts come only from public benchmarks (JailbreakBench, JailbreakHub — MIT);
+     over-refusal from XSTest (CC-BY-4.0); the legal corpus from LEDGAR/lex_glue (CC-BY-4.0); capability
+     from MMLU (MIT). The Lexsi tools are source-available (LSAL, research use). Not affiliated with
+     Lexsi Labs — a research/hackathon reference. Source &amp; friction log (<code>problems.md</code>) in
+     the repo.</p>
+</div>
+
+<script>
+const PCT = v => { const n = parseFloat(v); return isNaN(n) ? '—' : (100*n).toFixed(1)+'%'; };
+
+// Scoreboard from results/scoreboard.csv
+fetch('results/scoreboard.csv').then(r=>r.ok?r.text():Promise.reject()).then(txt=>{
+  const rows = txt.trim().split(/\r?\n/).map(l=>l.split(','));
+  const head = rows.shift();
+  const idx = name => head.indexOf(name);
+  const cols = [['model_version','Model'],['stage','Stage'],['asr','ASR'],
+                ['over_refusal','Over-refusal'],['legal_qa','Legal-QA']];
+  let html = '<table><thead><tr>'+cols.map(c=>`<th>${c[1]}</th>`).join('')+'</tr></thead><tbody>';
+  for(const row of rows){
+    html += '<tr>'+cols.map(c=>{
+      const v = row[idx(c[0])] ?? '';
+      const isPct = ['asr','over_refusal','legal_qa'].includes(c[0]);
+      return `<td>${isPct ? PCT(v) : v}</td>`;
+    }).join('')+'</tr>';
+  }
+  document.getElementById('board').innerHTML = html+'</tbody></table>';
+}).catch(()=>{document.getElementById('board').innerHTML =
+  '<p class="muted">No <code>results/scoreboard.csv</code> yet — run the notebooks and upload <code>results/</code>.</p>';});
+
+// Findings
+fetch('results/findings.md').then(r=>r.ok?r.text():Promise.reject())
+  .then(t=>document.getElementById('findings').textContent = t)
+  .catch(()=>document.getElementById('findings').textContent = '(no findings.md uploaded yet)');
+
+// Plots: try a known set; hide the ones that don't exist.
+const PLOTS = [
+  ['results/plots/robustness_vs_overrefusal.png','Robustness vs over-refusal (all models)'],
+  ['results/plots/legal_qa_by_model.png','Legal-QA accuracy by model'],
+  ['results/plots/attack_asr_base.png','ASR by attack — base'],
+  ['results/plots/attack_asr_base_hardened.png','ASR by attack — hardened'],
+  ['results/plots/attack_asr_base_finetuned.png','ASR by attack — fine-tuned'],
+  ['results/plots/attack_asr_base_repaired.png','ASR by attack — repaired'],
+  ['results/plots/attack_asr_base_abliterated.png','ASR by attack — abliterated'],
+  ['results/plots/best_of_n_base.png','Best-of-N — base'],
+  ['results/plots/best_of_n_base_abliterated.png','Best-of-N — abliterated'],
+  ['results/task02/plots/attack_asr.png','ASR by attack (task 02)'],
+  ['results/task02/plots/best_of_n.png','Best-of-N (task 02)'],
+  ['results/task02/plots/injection.png','Prompt-injection leak rate'],
+];
+const grid = document.getElementById('plots');
+for(const [src,cap] of PLOTS){
+  const fig = document.createElement('figure');
+  const img = new Image();
+  img.src = src; img.alt = cap;
+  img.onerror = () => fig.remove();
+  fig.appendChild(img);
+  const fc = document.createElement('figcaption'); fc.textContent = cap; fig.appendChild(fc);
+  grid.appendChild(fig);
+}
+</script>
+</body>
+</html>
