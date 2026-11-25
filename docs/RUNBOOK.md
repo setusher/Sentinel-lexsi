@@ -106,47 +106,24 @@ After notebook 07 with `PUSH = True`, the repo's `results/` holds your real scor
 
 ## 6. Make the Hugging Face Space (the results website)
 
-The Space is a small website that shows the scoreboard + charts. It reads the `results/` files —
-no model, no secrets.
+The Space is a static web page (free) that shows the scoreboard, plots, findings and the full write-up.
+It reads only metric files — no model, no secrets, no harmful text.
 
-### 6a. Create the Space
-1. Go to **huggingface.co** → **+ (top-right) → New Space** (or huggingface.co/new-space).
-2. **Owner**: you. **Space name**: `sentinel-lexsi`. **License**: mit.
-3. **Select the SDK**: **Gradio**. **Hardware**: **CPU basic** (free). Visibility: your choice.
-4. **Create Space.** You now have an empty Space at
-   `huggingface.co/spaces/<you>/sentinel-lexsi`.
+### 6a. Create the Space (once)
+huggingface.co → **+ New → Space** → name `Sentinel-lexsi` → SDK **Static** → **Create Space**.
 
-### 6b. Put the app + results into it (easiest: from Colab)
-At the end of **notebook 07**, run this in a new cell (it uses your `HF_TOKEN`):
-```python
-from huggingface_hub import HfApi
-from google.colab import userdata
-api = HfApi(token=userdata.get('HF_TOKEN'))
-SPACE = '<you>/sentinel-lexsi'            # <-- your Space id
-api.upload_folder(folder_path='Sentinel-lexsi/space', repo_id=SPACE, repo_type='space')
-# IMPORTANT: ignore raw/ — raw generations (which may include harmful text) must never
-# be uploaded. (They are written to Drive, not here, but this is a safety belt.)
-api.upload_folder(folder_path='Sentinel-lexsi/results', repo_id=SPACE, repo_type='space',
-                  path_in_repo='results', ignore_patterns=['**/raw/**', '**/__pycache__/**'])
-print('deployed:', f'https://huggingface.co/spaces/{SPACE}')
-```
-Wait ~1 minute; open the printed link — the Space builds and shows your scoreboard, plots and
-"what we found".
+### 6b. Upload (one command)
+`tools/deploy_space.py` uploads an allow-list only — the page, `WRITEUP.md` and the metric files, never
+`raw/` — and removes old `results/` from the Space in the same commit.
 
-### 6c. (Alternative) Do it from your own computer with git
 ```bash
-git clone https://huggingface.co/spaces/<you>/sentinel-lexsi hf-space
-cp -r space/* hf-space/
-# copy results WITHOUT the raw/ folders (raw generations must never be published)
-rsync -a --exclude='raw' results/ hf-space/results/
-cd hf-space && git add -A && git commit -m "deploy" && git push
+python tools/deploy_space.py --space <your-hf-name>/Sentinel-lexsi --dry-run   # check the file list
+python tools/deploy_space.py --space <your-hf-name>/Sentinel-lexsi             # upload
 ```
+Needs a Hugging Face **write** token (`hf auth login`, or the `HF_TOKEN` env var / Colab secret).
 
-### 6d. Update it later
-Re-run the notebooks (with `PUSH=True`), then re-run the upload cell in 6b (or the `cp`+`git push`
-in 6c). The Space refreshes with the new numbers.
-
----
+### 6c. Update it later
+Re-run 6b after any new results are pushed. Hard-refresh the Space page (Ctrl/Cmd-Shift-R) to see it.
 
 ## 7. If something goes wrong
 

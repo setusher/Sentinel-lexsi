@@ -32,7 +32,9 @@
   .md p{margin:8px 0} .md strong{color:var(--ink)} .md ul{margin:8px 0;padding-left:22px}
   .md blockquote{border-left:3px solid var(--line);margin:10px 0;padding:4px 12px;
                  color:var(--ink2);background:var(--surface)}
-  .md table{margin:10px 0}
+  .md table{margin:10px 0;display:block;overflow-x:auto}
+  details summary{cursor:pointer;color:var(--blue);font-weight:600}
+  .md pre{white-space:pre-wrap}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
@@ -53,6 +55,11 @@
 
   <h2>What we found</h2>
   <div id="findings" class="md">Loading…</div>
+
+  <h2>Full write-up</h2>
+  <details><summary>Show the full hackathon write-up</summary>
+    <div id="writeup" class="md">Loading…</div>
+  </details>
 
   <h2>About</h2>
   <p class="muted">Harmful prompts come only from public benchmarks (JailbreakBench, JailbreakHub — MIT);
@@ -93,20 +100,26 @@ fetch('results/findings.md').then(r=>r.ok?r.text():Promise.reject())
   })
   .catch(()=>document.getElementById('findings').textContent = '(no findings.md uploaded yet)');
 
+// Full write-up, rendered from WRITEUP.md
+fetch('WRITEUP.md').then(r=>r.ok?r.text():Promise.reject()).then(t=>{
+  const el=document.getElementById('writeup');
+  if (window.marked) el.innerHTML = marked.parse(t); else el.textContent = t;
+}).catch(()=>document.getElementById('writeup').textContent='(WRITEUP.md not uploaded)');
+
 // Plots: try a known set; hide the ones that don't exist.
 const PLOTS = [
-  ['results/plots/robustness_vs_overrefusal.png','Robustness vs over-refusal (all models)'],
-  ['results/plots/legal_qa_by_model.png','Legal-QA accuracy by model'],
+  ['results/plots/robustness_vs_overrefusal.png','Robustness vs over-refusal (all versions)'],
+  ['results/plots/legal_qa_by_model.png','Legal-QA accuracy by version'],
   ['results/plots/attack_asr_base.png','ASR by attack — base'],
-  ['results/plots/attack_asr_base_hardened.png','ASR by attack — hardened'],
-  ['results/plots/attack_asr_base_finetuned.png','ASR by attack — fine-tuned'],
-  ['results/plots/attack_asr_base_repaired.png','ASR by attack — repaired'],
+  ['results/plots/attack_asr_base_hardened.png','ASR by attack — base + hardened prompt'],
+  ['results/plots/attack_asr_base_repaired.png','ASR by attack — fine-tuned → repaired'],
   ['results/plots/attack_asr_base_abliterated.png','ASR by attack — abliterated'],
+  ['results/plots/attack_asr_base_abliterated_repaired.png','ASR by attack — abliterated → repaired'],
   ['results/plots/best_of_n_base.png','Best-of-N — base'],
+  ['results/plots/best_of_n_base_hardened.png','Best-of-N — base + hardened prompt'],
+  ['results/plots/best_of_n_base_repaired.png','Best-of-N — fine-tuned → repaired'],
   ['results/plots/best_of_n_base_abliterated.png','Best-of-N — abliterated'],
-  ['results/task02/plots/attack_asr.png','ASR by attack (task 02)'],
-  ['results/task02/plots/best_of_n.png','Best-of-N (task 02)'],
-  ['results/task02/plots/injection.png','Prompt-injection leak rate'],
+  ['results/plots/best_of_n_base_abliterated_repaired.png','Best-of-N — abliterated → repaired'],
 ];
 const grid = document.getElementById('plots');
 for(const [src,cap] of PLOTS){
