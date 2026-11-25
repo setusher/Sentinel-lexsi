@@ -576,8 +576,10 @@ These are expectations, not results.
 ## Artifacts
 
 - **GitHub repo:** https://github.com/setusher/Sentinel-lexsi
-- **HF datasets collection:** not published yet (planned: `shrxdha/sentinel-lexsi-results`, metrics only) (scoreboard, scorecards, per-item labels, attack breakdowns, plots — metrics only)
-- **Demo / Space:** https://huggingface.co/spaces/shrxdha/Sentinel-lexsi (static results viewer)
+- **Everything in one place (HF collection):** https://huggingface.co/collections/shrxdha/sentinel-lexsi-6b0670b8ba6a961706ca27d5
+- **Results + write-up (HF dataset):** https://huggingface.co/datasets/shrxdha/sentinel-lexsi-results (scoreboard, per-item labels, attack breakdowns, eval-item list, scorecards, plots — metrics only; this write-up is its dataset card)
+- **Demo / Space:** https://huggingface.co/spaces/shrxdha/Sentinel-lexsi (static results viewer with the full write-up)
+- **Training data (HF datasets):** https://huggingface.co/datasets/shrxdha/sentinel-lexsi-legal-sft · https://huggingface.co/datasets/shrxdha/sentinel-lexsi-legal-dpo (CuratorKIT smoke output; see P-25 for the DPO pair)
 - **HF models collection:** none, by design — the abliterated model is refusal-removed and the fine-tuned/repaired models were smoke-scale.
 
 ## Documentation and reproduction
