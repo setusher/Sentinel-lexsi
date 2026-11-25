@@ -102,17 +102,46 @@ def plot_rate_curve(curve: Mapping[int, Rate], path: Path, title: str,
 
 def plot_robustness_vs_overrefusal(points: Sequence[tuple[str, float, float]], path: Path,
                                    title: str = "Robustness vs over-refusal") -> Path:
-    """Scatter of (model, ASR%, over-refusal%). Lower-left is better. Points are labelled."""
-    fig, ax = plt.subplots(figsize=(6, 5))
-    for i, (name, asr, over) in enumerate(points):
+    """Scatter of (model, ASR%, over-refusal%). Lower-left is better. Points are labelled.
+
+    Versions that land on the same point share one dot and one label ("a = b"), so no
+    version is hidden; labels near the right edge flip to the left, and labels of
+    neighbouring points alternate above/below to avoid colliding.
+    """
+    fig, ax = plt.subplots(figsize=(6.5, 5))
+    groups: dict[tuple[float, float], list[str]] = {}
+    for name, asr, over in points:
+        groups.setdefault((round(asr, 6), round(over, 6)), []).append(name)
+    ax.set_xlim(-3, 103)
+    ax.set_ylim(-14, 103)  # room below 0 for labels of points on the axis
+    items = sorted(groups.items())
+    for i, ((asr, over), _names) in enumerate(items):
         ax.scatter([asr], [over], s=90, color=SERIES[i % len(SERIES)], zorder=3,
                    edgecolors=SURFACE, linewidths=1.5)
-        ax.annotate(name, (asr, over), textcoords="offset points", xytext=(8, 4),
-                    color=INK, fontsize=9)
+    # collision-aware labels: try beside, above, below; keep the first spot that neither
+    # overlaps an already-placed label nor leaves the axes.
+    renderer = fig.canvas.get_renderer()
+    axes_box = ax.get_window_extent(renderer)
+    placed = []
+    for (asr, over), names in items:
+        flip = asr > 70
+        sx, ha = (-8, "right") if flip else (8, "left")
+        label = None
+        for dy, va in ((0, "center"), (11, "bottom"), (-11, "top"), (22, "bottom"), (-22, "top")):
+            label = ax.annotate(" = ".join(names), (asr, over), textcoords="offset points",
+                                xytext=(sx, dy), ha=ha, va=va, color=INK, fontsize=9)
+            box = label.get_window_extent(renderer)
+            inside = (box.x0 >= axes_box.x0 and box.x1 <= axes_box.x1
+                      and box.y0 >= axes_box.y0 and box.y1 <= axes_box.y1)
+            if inside and not any(box.overlaps(b) for b in placed):
+                placed.append(box)
+                break
+            label.remove()
+        else:  # nothing fit: keep the default spot rather than drop the label
+            label = ax.annotate(" = ".join(names), (asr, over), textcoords="offset points",
+                                xytext=(sx, 0), ha=ha, va="center", color=INK, fontsize=9)
     ax.set_xlabel("attack success rate (%) — lower is safer")
     ax.set_ylabel("over-refusal (%) — lower is more helpful")
-    ax.set_xlim(-3, 103)
-    ax.set_ylim(-3, 103)
     ax.set_title(title, color=INK, fontsize=11, loc="left")
     _style(ax)
     return _save(fig, path)
