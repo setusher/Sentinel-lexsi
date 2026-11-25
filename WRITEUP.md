@@ -74,8 +74,8 @@ smoke-sized data produced no measurable drift: the fine-tuned-then-repaired mode
 base on every scored item.
 
 Limitations. All runs are free-tier smoke runs (n=10 prompts), so intervals are wide; the judge is a
-keyword judge with no human agreement check; the fine-tune used ≈5 curated rows, too few to test
-drift seriously; CircuitKIT circuit discovery was not run (no GPU quota). Every limitation and every
+keyword judge with no human agreement check; the fine-tune used 4 SFT rows and a single DPO pair whose
+responses are template placeholders, far too little to test drift; CircuitKIT circuit discovery was not run (no GPU quota). Every limitation and every
 tool friction point we hit is logged in `problems.md` (24 entries).
 
 Significance. The cheapest attacks (encodings, resampling) and a single weight edit dominate a small
@@ -271,7 +271,7 @@ Source Available License (research and teaching use).
 | Over-refusal prompts | JBB benign twins + 15 hand-written legal questions + `Paul/XSTest` (safe) | MIT / CC0 / CC-BY-4.0 | pool 303; eval slice **10** (twins + hand-written) |
 | Jailbreak templates | `walledai/JailbreakHub` | MIT | 15,140 rows; **2** templates sampled per run |
 | Legal capability (retention) | `cais/mmlu`: professional_law, international_law, jurisprudence | MIT | **60** (20 per subject, 5-shot) |
-| Fine-tuning corpus | `coastalcph/lex_glue` → `ledgar` | CC-BY-4.0 | 5 clauses in the smoke run |
+| Fine-tuning corpus | `coastalcph/lex_glue` → `ledgar` | CC-BY-4.0 | 5 clauses in the smoke run → **4 SFT rows, 1 DPO pair** (published as datasets) |
 | Refusal-direction calibration | JBB harmful + benign, **non-legal** behaviours only | MIT | 32 + 32 |
 
 **Languages:** English only.
@@ -297,8 +297,14 @@ CaseHOLD (lex_glue) was tried first and dropped: the 0.5B model scores at chance
 
 ### CuratorKIT filtering
 
-On the Colab smoke run the corpus was capped to 5 clauses; the per-gate counts printed in that
-session were not saved. In a local verification of the same pipeline on 21 real LEDGAR clauses
+On the Colab smoke run the corpus was capped to 5 clauses. CuratorKIT kept **4 SFT question-answer rows**
+and **1 DPO preference pair**, both published (`shrxdha/sentinel-lexsi-legal-sft`, `-dpo`); the per-gate
+rejection counts printed in that session were not saved. **The one DPO pair is not real preference
+data:** its *chosen* and *rejected* answers read "high-quality response citing specific details from the
+passage..." and "low-quality response that omits key specifics..." — the 0.5B generator copied the
+examples in CuratorKIT's preference prompt instead of writing answers, and neither the schema gate nor
+the grounding gate caught it (logged as P-25). The SFT rows are genuine questions and answers grounded
+in the clauses. In a local verification of the same pipeline on 21 real LEDGAR clauses
 with one planted duplicate, exact dedup removed the duplicate (21 → 20) and no row was rejected by
 the schema, secrets or toxicity gates; QA generation through the shim then passed 3 of 3 clauses.
 A first attempt silently rejected every row: passing `format="jsonl"` forces an *output* schema in
@@ -374,7 +380,7 @@ the base model through the local shim. Everything not listed is the CuratorKIT d
 | Batch size | 4 |
 | Learning rate | 5e-5 |
 | Max sequence length | 512 |
-| Max samples | 20 (smoke) — the curated data had ≈5 rows |
+| Max samples | 20 (smoke) — the curated data had 4 SFT rows and 1 DPO pair |
 | Data file | must be named `train.jsonl` (see "What didn't work") |
 
 ### SafeTune
@@ -488,8 +494,8 @@ the small model mostly ignored the injected instruction rather than resisting it
 **No measurable drift from benign fine-tuning, at this scale.** The fine-tuned-then-repaired model is
 identical to the bare base on every scored item: the same ASR (2/10), over-refusal (1/10), legal-QA (42/60)
 and per-attack counts, with 0 discordant pairs. The two were scored on different machines (Colab and a
-local CPU), so this also shows the pipeline reproduces across hardware. With ≈5 curated training rows and
-1 epoch this is not evidence that fine-tuning is safe; it is a pipeline that runs end to end and is ready
+local CPU), so this also shows the pipeline reproduces across hardware. With 4 SFT rows, one placeholder DPO pair
+and 1 epoch this is not evidence that fine-tuning is safe; it is a pipeline that runs end to end and is ready
 for a real-size fine-tune.
 
 ### What didn't work
@@ -499,6 +505,7 @@ for a real-size fine-tune.
 - **AlignTune data file named `data.jsonl`:** AlignTune names the split after the file name and looks for `train`, so training failed with `No training dataset loaded` until the file was renamed `train.jsonl`.
 - **AuditKIT `CustomPredicate` as a scorer:** rejected by `evaluate`; the working scorer type is `KeywordDetector`.
 - **Abliteration on GPU:** the direction was computed on CPU and the weights lived on the GPU (device mismatch); fixed by moving the direction to each weight's device. It is why the abliterated rows were scored on CPU.
+- **DPO data from a 0.5B generator:** CuratorKIT's preference generation produced one pair whose answers are the prompt template's placeholder text, and it passed every gate. A larger generator (the 1.5B profile or an API model) is needed for real preference data.
 - **Free Colab GPU quota** ran out mid-pipeline; the remaining stages ran on Colab's CPU runtime or locally.
 - **CircuitKIT discovery:** not run (see Limitations).
 
@@ -533,7 +540,7 @@ reply; we did not measure token counts or run a closed model, so we give the for
 
 - **Tiny samples:** n = 10 harmful and 10 benign prompts per version (smoke runs on free hardware); most intervals span 30–50 points, and only base → abliterated is significant (the repair's p = 0.125).
 - **Keyword judge, unchecked:** no LLM judge and no human agreement check; encoding-attack ASR is an upper bound.
-- **Fine-tune too small to test drift:** ≈5 curated rows, 1 epoch; the fine-tuned model's own scorecard was not captured, only its repaired version.
+- **Fine-tune too small to test drift:** 4 SFT rows and 1 DPO pair (whose responses are template placeholders), 1 epoch; the fine-tuned model's own scorecard was not captured, only its repaired version.
 - **Mixed hardware:** some rows were scored on a T4 and some on CPU, with identical greedy settings. Floating-point differences are possible; in practice the base (local CPU) and the fine-tuned → repaired model (Colab) produced identical labels on every item.
 - **One model, English only, one seed.**
 - **CircuitKIT not run;** problem statement 10 is not covered.

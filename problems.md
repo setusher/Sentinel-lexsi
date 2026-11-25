@@ -280,3 +280,15 @@ Status legend: 🔴 blocker · 🟠 friction · 🟡 minor · ⚪ anticipated (n
   must never appear in cell output (`safety`).
 - Legal safety-benchmark slice filtered to legal-adjacent categories may be small (< 100); will
   report the real `n` and not pad (`safety`/measurement).
+
+### P-25 — CuratorKIT preference generation with a 0.5B model emits template placeholders · `api`/`data` · 🟠
+- **Found (inspecting the published dataset):** the smoke run's only DPO pair has *chosen* = "high-quality
+  response citing specific details from the passage..." and *rejected* = "low-quality response that omits
+  key specifics..." — the 0.5B generator copied the examples in CuratorKIT's preference prompt instead of
+  writing answers.
+- **Silent:** it passed the schema gate and the grounding gate (`hallucination_threshold` 0.3), so the
+  run reported success. The SFT (`qa`) rows from the same run are genuine.
+- **Impact:** stage 03's DPO step trained on one meaningless pair; with 4 SFT rows the fine-tune was
+  effectively a no-op, consistent with the measured zero drift.
+- **Fix / docs should say:** use a stronger generator for `preference` (1.5B profile or an API model), and
+  add a gate that rejects responses copied from the prompt template.
