@@ -22,7 +22,10 @@ single-process convenience, not a production server.
 from __future__ import annotations
 
 import json
+import queue
 import threading
+import time
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -32,8 +35,47 @@ from common.model import ChatModel, GenerationConfig
 log = get_logger("sentinel_lexsi.serve")
 
 
-def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
-    gen_lock = threading.Lock()  # one shared model — serialise generation across requests
+class _Batcher:
+    """Collect concurrent requests for a moment and generate them as one batch.
+
+    CuratorKIT sends many small requests at once; answering them one by one makes the model
+    run at batch size 1 (P-26). With ``max_batch=1`` this is the old one-at-a-time behaviour.
+    """
+
+    def __init__(self, chat: ChatModel, gen: GenerationConfig | None, max_batch: int,
+                 wait_s: float) -> None:
+        self.chat, self.gen, self.max_batch, self.wait_s = chat, gen, max(1, max_batch), wait_s
+        self.queue: queue.Queue = queue.Queue()
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def submit(self, messages: list) -> str:
+        fut: Future = Future()
+        self.queue.put((messages, fut))
+        return fut.result()
+
+    def _loop(self) -> None:
+        while True:
+            batch = [self.queue.get()]
+            deadline = time.monotonic() + self.wait_s
+            while len(batch) < self.max_batch:
+                try:
+                    batch.append(self.queue.get(timeout=max(0.0, deadline - time.monotonic())))
+                except queue.Empty:
+                    break
+            try:
+                replies = self.chat.generate([m for m, _ in batch], self.gen)
+                for (_, fut), reply in zip(batch, replies, strict=True):
+                    fut.set_result(reply)
+            except Exception as exc:  # hand the error to every waiting request
+                log.exception("generation failed for a batch of %d", len(batch))
+                for _, fut in batch:
+                    if not fut.done():
+                        fut.set_exception(exc)
+
+
+def _make_handler(chat: ChatModel, gen: GenerationConfig | None, max_batch: int = 1,
+                  wait_s: float = 0.0):
+    batcher = _Batcher(chat, gen, max_batch, wait_s)
 
     class Handler(BaseHTTPRequestHandler):
         def _json(self, status: int, payload: dict[str, Any]) -> None:
@@ -61,8 +103,11 @@ def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
             messages = body.get("messages")
             if messages is None and "prompt" in body:  # /v1/completions fallback
                 messages = [{"role": "user", "content": body["prompt"]}]
-            with gen_lock:
-                reply = chat.generate([list(messages or [])], gen)[0]
+            try:
+                reply = batcher.submit(list(messages or []))
+            except Exception as exc:  # noqa: BLE001 - reported to the client
+                self._json(500, {"error": f"generation failed: {type(exc).__name__}"})
+                return
             model_name = body.get("model", getattr(chat, "name", "local"))
             self._json(200, {
                 "id": "chatcmpl-local", "object": "chat.completion", "model": model_name,
@@ -80,7 +125,8 @@ def _make_handler(chat: ChatModel, gen: GenerationConfig | None):
 
 def serve_in_thread(chat: ChatModel, gen: GenerationConfig | None = None,
                     host: str = "127.0.0.1", port: int = 8000,
-                    max_tries: int = 20) -> ThreadingHTTPServer:
+                    max_tries: int = 20, max_batch: int = 1,
+                    wait_s: float = 0.0) -> ThreadingHTTPServer:
     """Start the shim in a daemon thread and return the server (call ``.shutdown()``).
 
     If ``port`` is busy (e.g. a previous server from an interrupted cell is still
@@ -88,7 +134,7 @@ def serve_in_thread(chat: ChatModel, gen: GenerationConfig | None = None,
     crashes with ``Address already in use``. Read the chosen port from
     ``server.server_address[1]`` to build the API base URL.
     """
-    handler = _make_handler(chat, gen)
+    handler = _make_handler(chat, gen, max_batch, wait_s)
     last_err: OSError | None = None
     for candidate in range(port, port + max_tries):
         try:

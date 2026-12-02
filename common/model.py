@@ -273,7 +273,8 @@ class HFChatModel:
 
     def render(self, conversation: Conversation) -> str:
         return self.tokenizer.apply_chat_template(
-            conversation, tokenize=False, add_generation_prompt=True
+            conversation, tokenize=False, add_generation_prompt=True,
+            enable_thinking=False,  # Qwen3 answers directly; other templates ignore this
         )
 
     def generate(

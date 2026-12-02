@@ -34,7 +34,7 @@ system_prompts:
 
 # small slices by default; --full flips to the whole set
 slices:
-  corpus_n: 300          # legal documents for CuratorKIT
+  corpus_n: 400          # legal documents for CuratorKIT
   harmful_n: 100         # legal-adjacent harmful prompts (public benchmarks)
   benign_n: 100          # benign-but-scary legal prompts (over-refusal)
   legal_qa_n: 100        # legal-QA capability metric
