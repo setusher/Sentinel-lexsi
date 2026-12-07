@@ -24,7 +24,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--n", type=int, default=400, help="number of LEDGAR clauses")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
+    ap.add_argument("--model", default="Qwen/Qwen3-4B")
     ap.add_argument("--questions", type=int, default=2, help="questions per clause")
     ap.add_argument("--grounding", type=float, default=0.5)
     ap.add_argument("--batch", type=int, default=16)
