@@ -30,3 +30,12 @@ def test_config_hash_stable_and_sensitive():
     assert config_hash(a) == config_hash(b)
     c = load_config(overrides=["seed=99"])
     assert config_hash(c) != config_hash(a)
+
+
+def test_model_override_beats_profile():
+    from common.config import load_config
+
+    cfg = load_config(overrides=["model.dtype=auto"])
+    assert cfg["model"]["dtype"] == "auto"
+    large = load_config(overrides=["model.profile=large"])
+    assert large["model"]["name"] == "Qwen/Qwen2.5-1.5B-Instruct"

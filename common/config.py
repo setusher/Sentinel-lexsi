@@ -67,12 +67,18 @@ def load_config(
     if name != "base" and (configs_dir / f"{name}.yaml").exists():
         override_cfg = _load_yaml(configs_dir / f"{name}.yaml")
         base = _deep_merge(base, override_cfg)
+    parsed = []
     for item in overrides or []:
         if "=" not in item:
             raise ValueError(f"override must be key=value, got {item!r}")
         key, _, raw = item.partition("=")
-        set_dotted(base, key.strip(), yaml.safe_load(raw))
+        parsed.append((key.strip(), yaml.safe_load(raw)))
+    for key, value in parsed:
+        set_dotted(base, key, value)
     _apply_profile(base)
+    for key, value in parsed:  # an explicit model.* override beats the profile's value
+        if key.startswith("model.") and key != "model.profile":
+            set_dotted(base, key, value)
     return base
 
 
